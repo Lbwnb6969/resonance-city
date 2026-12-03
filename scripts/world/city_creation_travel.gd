@@ -51,13 +51,23 @@ func sync(city: RefCounted) -> void:
 	sites.clear()
 	_bins.clear()
 	clear_observations()
+	city._water_distance.prepare(city.waters)
+	var wet_bounds:Array[Rect2]=[]
+	for stroke in city._water_distance.strokes:
+		wet_bounds.append(Rect2(stroke.low,Vector2(stroke.high)-Vector2(stroke.low)).grow(stroke.radius+.001))
+	# The analytic river meanders by at most 0.52 m from its centerline.
+	var center:float=city.river_x(0.)
+	var reach:float=city.RIVER_HALF_WIDTH+.521
+	var river_range:=Vector2(center-reach,center+reach)
+	var key_mode:int=StairKeys.Palette.for_city(city)
+	var key_rise:=StairKeys.minimum_rise(city)
 	for road: Dictionary in city.roads:
 		if StairKeys.enabled(city):
-			for key:Dictionary in StairKeys.layout(road,city.road_profile(road),StairKeys.Palette.for_city(city),StairKeys.minimum_rise(city)).sites:
+			for key:Dictionary in StairKeys.layout(road,city.road_profile(road),key_mode,key_rise).sites:
 				_add_site(key.id,"stair",str(road.id),str(road.id),key.at,key.axis,key.width*.5-.08)
 				sites[key.id].merge({"height":key.height,"depth":key.depth,"rank":key.rank,"degree":key.degree,"width":key.width})
 		var stepping: Array = Stepping.for_road(city,road)
-		_bridge_sites(city,road,stepping)
+		_bridge_sites(city,road,stepping,river_range,wet_bounds)
 		for run: Dictionary in stepping:
 			for index in range(run.stones.size()):
 				var stone: Dictionary = run.stones[index]
@@ -120,12 +130,15 @@ func _add_site(id: String, kind: String, owner: String, road: String, at: Vector
 			if not _bins.has(bucket): _bins[bucket]=[]
 			_bins[bucket].append(id)
 
-func _bridge_sites(city: RefCounted, road: Dictionary, stepping: Array = []) -> void:
+func _bridge_sites(city:RefCounted,road:Dictionary,stepping:Array,river_range:Vector2,wet_bounds:Array[Rect2])->void:
 	var run: Array[Vector2] = []
 	var ordinal := 0
 	for index in range(1,road.points.size()):
 		var a := Vector2(road.points[index-1][0],road.points[index-1][1])
 		var b := Vector2(road.points[index][0],road.points[index][1])
+		if run.is_empty() and (maxf(a.x,b.x)<river_range.x or minf(a.x,b.x)>river_range.y):
+			var bounds:=Rect2(a,Vector2.ZERO).expand(b)
+			if not wet_bounds.any(func(wet:Rect2)->bool:return bounds.intersects(wet,true)):continue
 		var count := maxi(1,ceili(a.distance_to(b)/WET_SAMPLE))
 		var previous := a
 		var was_wet: bool = city.water_clearance(a)<0.0

@@ -24,7 +24,9 @@ func run()->void:
 		check(rows.size()==1 and rows[0].eligibility.district,"one continuous curved frontage qualifies "+str(yaw))
 		if rows.size()!=1:continue
 		var row:Dictionary=rows[0]
-		check(row.members==["h1","h2"] and row.evidence.segments.size()>2 and row.evidence.public_entries.size()==4,"actual many-segment path shares four staggered entrances")
+		var owners: Array = row.evidence.public_entries.map(func(entry): return entry.house_id)
+		owners.sort()
+		check(row.members==["h1","h2"] and row.evidence.segments.size()>2 and owners==["h1","h2"],"continuous curve serves the single automatic frontage of each two-cell house")
 		check(not row.eligibility.warm and row.source_ids.has("r1"),"open curved lane stays distinct from enclosed Warm")
 		var cold:=Fixture.Base.State.new();check(cold.restore(JSON.parse_string(JSON.stringify(city.snapshot(),"",true,true))).ok,"independent rotated cold restore");network(cold)
 		check(lanes(cold)==rows,"cold world/network equals incremental curved evidence")

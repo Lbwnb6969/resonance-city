@@ -19,36 +19,56 @@ func derive(city: RefCounted,network: RefCounted) -> Array[Dictionary]:
 		houses.append({"id":id,"position":position,"district":str(district.id),"style":city.house_acoustic_style(house),"era":city.house_era(house),
 			"port":str(network.connected_houses[id])})
 	houses.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return str(a.id)<str(b.id))
-	var best: Dictionary = {}
+	var house_range_sq: float = (HOUSE_RANGE * reach) * (HOUSE_RANGE * reach)
+	var route_range: float = ROUTE_RANGE * reach
+	var route_range_sq: float = route_range * route_range
+	var candidates: Array = []
 	for first in range(houses.size()):
 		var from: Dictionary = houses[first]
+		var fpos: Vector2 = from.position
+		var fcomp: String = str(network.component_of.get(from.port, ""))
+		var port_a: Vector3 = network.positions[from.port]
+		var pa2 := Vector2(port_a.x, port_a.z)
 		for second in range(first+1,houses.size()):
 			var to: Dictionary = houses[second]
 			if from.district==to.district or (from.style==to.style and (not city.automatic_neighborhoods or from.era==to.era)): continue
-			var planar: float = Vector2(from.position).distance_to(Vector2(to.position))
-			if planar>HOUSE_RANGE*reach: continue
-			# Each connected house has one selected real entrance/component.
-			# A port-to-port straight distance is only a lower bound, never a link.
-			var port_a: Vector3 = network.positions[from.port]
+			if not fcomp.is_empty() and fcomp != str(network.component_of.get(to.port, "")): continue
+			var planar_sq: float = fpos.distance_squared_to(Vector2(to.position))
+			if planar_sq > house_range_sq: continue
 			var port_b: Vector3 = network.positions[to.port]
-			if Vector2(port_a.x,port_a.z).distance_to(Vector2(port_b.x,port_b.z))>ROUTE_RANGE*reach: continue
-			var route: Array[Vector3] = network._route(str(from.port),str(to.port))
-			if route.is_empty(): continue
-			var distance := 0.0
-			for index in range(1,route.size()):
-				distance += Vector2(route[index-1].x,route[index-1].z).distance_to(Vector2(route[index].x,route[index].z))
-			if distance>ROUTE_RANGE*reach: continue
+			var port_sq: float = pa2.distance_squared_to(Vector2(port_b.x, port_b.z))
+			if port_sq > route_range_sq: continue
 			var district_ids: Array[String] = [str(from.district),str(to.district)]
 			district_ids.sort()
-			var id := "district_link_"+"_".join(district_ids)
-			if best.has(id) and not _shorter(distance,planar,str(from.id),str(to.id),best[id]): continue
-			var adjacency := _adjacency(city,route,str(from.district),str(to.district))
-			if not bool(adjacency.valid): continue
-			best[id] = {"id":id,"from_id":str(from.id),"to_id":str(to.id),
-				"from_district":str(from.district),"to_district":str(to.district),
-				"from_style":str(from.style),"to_style":str(to.style),
-				"from_position":from.position,"to_position":to.position,
-				"route":route,"distance":distance,"empty_gap":adjacency.empty_gap,"_planar":planar}
+			var pair_id := "district_link_"+"_".join(district_ids)
+			candidates.append([sqrt(port_sq), sqrt(planar_sq), pair_id, from, to])
+	candidates.sort_custom(func(a: Array, b: Array) -> bool:
+		if absf(float(a[0]) - float(b[0])) > TIE_EPSILON: return float(a[0]) < float(b[0])
+		if absf(float(a[1]) - float(b[1])) > TIE_EPSILON: return float(a[1]) < float(b[1])
+		if str(a[3].id) != str(b[3].id): return str(a[3].id) < str(b[3].id)
+		return str(a[4].id) < str(b[4].id))
+	var best: Dictionary = {}
+	for cand: Array in candidates:
+		var lower_bound: float = float(cand[0])
+		var planar: float = float(cand[1])
+		var id: String = cand[2]
+		var from: Dictionary = cand[3]
+		var to: Dictionary = cand[4]
+		if best.has(id) and lower_bound > float(best[id].distance) + TIE_EPSILON: continue
+		var route: Array[Vector3] = network._route(str(from.port),str(to.port))
+		if route.is_empty(): continue
+		var distance := 0.0
+		for index in range(1,route.size()):
+			distance += Vector2(route[index-1].x,route[index-1].z).distance_to(Vector2(route[index].x,route[index].z))
+		if distance > route_range: continue
+		if best.has(id) and not _shorter(distance,planar,str(from.id),str(to.id),best[id]): continue
+		var adjacency := _adjacency(city,route,str(from.district),str(to.district))
+		if not bool(adjacency.valid): continue
+		best[id] = {"id":id,"from_id":str(from.id),"to_id":str(to.id),
+			"from_district":str(from.district),"to_district":str(to.district),
+			"from_style":str(from.style),"to_style":str(to.style),
+			"from_position":from.position,"to_position":to.position,
+			"route":route,"distance":distance,"empty_gap":adjacency.empty_gap,"_planar":planar}
 	var ids: Array = best.keys()
 	ids.sort()
 	var result: Array[Dictionary] = []

@@ -2,9 +2,10 @@ extends RefCounted
 ## Static material batching for the creation renderer's creation_solid factory.
 ## Move its untextured sRGB albedo to vertex COLOR without a script vertex loop.
 ## Live resonance meshes keep their nodes, materials and uniform owners.
-const CACHE_LIMIT := 256
+const CACHE_LIMIT := 2048
 const WallMaterial := preload("res://scripts/visual/city_creation_wall_material.gd")
 var source_cache: Dictionary = {}
+var _geom_arrays_cache: Dictionary = {}
 var materials: Dictionary = {}
 var _cache_order: Array = []
 var _wall_shaders: Dictionary = {}
@@ -75,33 +76,57 @@ func _append_instance(job: Dictionary, instance: MeshInstance3D) -> void:
 	if source==null or material==null or not instance.visible or instance.skin!=null or _live_visual(instance,parent):
 		stats.skipped_instances+=1
 		return
-	if source.get_surface_count()==0:
+	var surface_count := source.get_surface_count()
+	if surface_count==0:
 		stats.skipped_instances+=1
 		return
 	var material_id := material.get_instance_id()
-	if not profiles.has(material_id) or int(material.get_meta("creation_surface_kind",0)) > 0:
-		var wall_profile := WallMaterial.profile(material,wall_base_y,wall_story_height,instance)
-		profiles[material_id] = wall_profile if not wall_profile.is_empty() else _solid_profile(material)
-	var profile: Array = profiles[material_id]
+	var world_xf: Transform3D = instance.global_transform
+	var surface_kind := int(material.get_meta("creation_surface_kind", 0))
+	var profile: Array
+	if surface_kind > 0:
+		profile = WallMaterial.profile(material,wall_base_y,wall_story_height,instance,world_xf)
+	elif profiles.has(material_id):
+		profile = profiles[material_id]
+	else:
+		var wall_profile := WallMaterial.profile(material,wall_base_y,wall_story_height,instance,world_xf)
+		profile = wall_profile if not wall_profile.is_empty() else _solid_profile(material)
+		profiles[material_id] = profile
 	var overlay: Material = instance.material_overlay
-	var state: Array = [instance.cast_shadow,instance.layers,instance.gi_mode,instance.ignore_occlusion_culling,0 if overlay==null else overlay.get_instance_id(),instance.visibility_range_begin,instance.visibility_range_end,instance.visibility_range_begin_margin,instance.visibility_range_end_margin,instance.visibility_range_fade_mode]
-	var transform: Transform3D = inverse*instance.global_transform
-	state.append(bool(instance.get_meta("balcony_rail",false)))
-	for index in range(source.get_surface_count()):
+	var state: Array = [instance.cast_shadow,instance.layers,instance.gi_mode,instance.ignore_occlusion_culling,0 if overlay==null else overlay.get_instance_id(),instance.visibility_range_begin,instance.visibility_range_end,instance.visibility_range_begin_margin,instance.visibility_range_end_margin,instance.visibility_range_fade_mode,bool(instance.get_meta("balcony_rail",false))]
+	var transform: Transform3D = inverse*world_xf
+	var margin := instance.extra_cull_margin
+	var track_runs: bool = parent.has_meta("palette_colors")
+	var profile_hash: int = hash(profile) if not profile.is_empty() else 0
+	var state_hash: int = hash(state)
+	for index in range(surface_count):
 		var colored: ArrayMesh
-		if not profile.is_empty(): colored = _colored_source(source,index,(material as StandardMaterial3D).albedo_color,stats)
-		var key: Array = ["solid",profile,state] if colored!=null else ["material",material_id,state]
+		var src_color_abgr := 0
+		var src_vcount := 0
+		if not profile.is_empty():
+			var albedo: Color = (material as StandardMaterial3D).albedo_color
+			colored = _colored_source(source,index,albedo,stats)
+			if colored != null and track_runs:
+				src_color_abgr = int(albedo.r*255.) | (int(albedo.g*255.)<<8) | (int(albedo.b*255.)<<16) | (int(albedo.a*255.)<<24)
+				src_vcount = int(colored.get_meta("_vcount", 0))
+		var key: Variant = [0, profile_hash, state_hash, profile[10] if (profile.size() > 10 and profile[0] is String) else Vector2.ZERO] if colored != null else [1, material_id, state_hash]
 		if not batches.has(key):
 			var surface := SurfaceTool.new()
 			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 			var final_material: Material = _vertex_material(material as StandardMaterial3D,profile) if colored!=null else material
-			batches[key] = {"surface":surface,"material":final_material,"overlay":overlay,"state":state,"margin":instance.extra_cull_margin}
+			batches[key] = {"surface":surface,"material":final_material,"overlay":overlay,"state":state,"margin":margin,"color_runs":[] if (colored!=null and track_runs) else null}
 			if colored!=null: stats.color_batches+=1
 		var batch: Dictionary = batches[key]
-		batch.margin = maxf(float(batch.margin),instance.extra_cull_margin)
+		batch.margin = maxf(float(batch.margin),margin)
 		# append_from performs the existing C++ vertex/normal/UV/index
 		# transformation. Only COLOR differs in an eligible copied source.
 		batch.surface.append_from(colored if colored!=null else source,0 if colored!=null else index,transform)
+		if batch.color_runs != null and src_vcount > 0:
+			var runs: Array = batch.color_runs
+			if not runs.is_empty() and int(runs[-1][1]) == src_color_abgr:
+				runs[-1][0] = int(runs[-1][0]) + src_vcount
+			else:
+				runs.append([src_vcount, src_color_abgr])
 		stats.source_surfaces+=1
 		if colored!=null: stats.colored_surfaces+=1
 		else: stats.fallback_surfaces+=1
@@ -124,6 +149,7 @@ func _install_batch(job: Dictionary, batch: Dictionary) -> void:
 	instance.visibility_range_begin_margin=float(batch.state[7]);instance.visibility_range_end_margin=float(batch.state[8]);instance.visibility_range_fade_mode=int(batch.state[9])
 	instance.extra_cull_margin = float(batch.margin)
 	if bool(batch.state[10]):instance.set_meta("balcony_rail",true)
+	if batch.get("color_runs") != null:instance.set_meta("_batch_color_runs",batch.color_runs)
 	parent.add_child(instance)
 
 func _solid_profile(material: Material) -> Array:
@@ -168,16 +194,26 @@ func _colored_source(source: Mesh,index: int,color: Color,stats: Dictionary) -> 
 	if not key.is_empty() and source_cache.has(key):
 		stats.cache_hits+=1
 		return source_cache[key]
-	var arrays: Array = source.surface_get_arrays(index)
-	var existing: Variant = arrays[Mesh.ARRAY_COLOR]
+	var geom_key: Array = key.slice(0, key.size() - 1) if not key.is_empty() else []
+	var base_arrays: Array
+	if not geom_key.is_empty() and _geom_arrays_cache.has(geom_key):
+		base_arrays = _geom_arrays_cache[geom_key]
+	else:
+		base_arrays = source.surface_get_arrays(index)
+		if not geom_key.is_empty() and _geom_arrays_cache.size() < 1024:
+			_geom_arrays_cache[geom_key] = base_arrays
+	var existing: Variant = base_arrays[Mesh.ARRAY_COLOR]
 	if existing!=null and existing.size()>0: return null
+	var arrays: Array = base_arrays.duplicate(false)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var vcount := points.size()
 	var colors := PackedColorArray()
-	colors.resize(points.size())
+	colors.resize(vcount)
 	colors.fill(color)
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var colored := ArrayMesh.new()
 	colored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	colored.set_meta("_vcount", vcount)
 	stats.cache_misses+=1
 	# Generated ArrayMeshes stay uncached. Explicitly immutable shared prefabs
 	# use this same bounded cache alongside stable primitive dimensions.
@@ -190,7 +226,7 @@ func _colored_source(source: Mesh,index: int,color: Color,stats: Dictionary) -> 
 	return colored
 
 func _source_key(source: Mesh,index: int,color: Color) -> Array:
-	if source is ArrayMesh and bool(source.get_meta("creation_immutable_prefab",false)):
+	if bool(source.get_meta("creation_immutable_prefab",false)):
 		return ["prefab",source,index,color]
 	var key: Array = []
 	if source is BoxMesh:

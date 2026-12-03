@@ -78,6 +78,8 @@ static func reconstruct(city:RefCounted,view:Dictionary)->Dictionary:
 func begin(music:Node,value:Dictionary)->Dictionary:
 	if value.get("version")==2:return Candidate.begin(music,value)
 	if music._loading or not valid(value):return {"ok":false,"message":"这份留声机曲目尚未准备好"}
+	var conductor:=music.get_node_or_null("AudioConductor") if music!=null else null
+	if conductor!=null and music._original_streams.is_empty():conductor.ensure_legacy_bank_sync()
 	var banks:=_banks(music)
 	for stem:String in STEMS:
 		var row:Dictionary=value.tracks[stem]
@@ -86,9 +88,11 @@ func begin(music:Node,value:Dictionary)->Dictionary:
 		if not banks[row.bank].has(row.key):return {"ok":false,"message":"请先准备本地音乐声部库"}
 	if active or candidate_player!=null:stop(music)
 	# Retire explicit audition owners before capturing the bank to resume.
-	for name:String in ["GameMusicPlayer","LyriaSpatialPreview"]:
-		var audition:Node=music.get_node_or_null(NodePath(name))
-		if audition!=null:audition.stop()
+	if conductor!=null:conductor.retire_active_lease()
+	else:
+		for name:String in ["GameMusicPlayer","LyriaSpatialPreview"]:
+			var audition:Node=music.get_node_or_null(NodePath(name))
+			if audition!=null:audition.stop()
 	_resume={"players":{},"pan":music.spatial.report(),"filters":[]}
 	for stem:String in STEMS:
 		var player:AudioStreamPlayer=music._players[stem]
@@ -114,10 +118,12 @@ func tick(music:Node,delta:float)->void:
 func stop(music:Node)->void:
 	if candidate_player!=null:candidate_player.stop();return
 	if not active:return
+	var free_route:=preload("res://scripts/audio/city_creation_free_music_route.gd")
+	var suppress_legacy:bool=free_route.holds(music)
 	for stem:String in STEMS:
 		var row:Dictionary=_resume.players[stem];var player:AudioStreamPlayer=music._players[stem]
 		player.stream=row.stream;player.volume_db=-80. if music.muted else row.db
-		if row.playing:player.play(float(row.position))
+		if row.playing and row.stream!=null and not suppress_legacy:player.play(float(row.position))
 		else:player.stop()
 	music.spatial._theme.pan=float(_resume.pan.theme_pan);music.spatial._concert.pan=float(_resume.pan.concert_pan)
 	for i in range(2):AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(music.spatial._names[i]),1,bool(_resume.filters[i]))

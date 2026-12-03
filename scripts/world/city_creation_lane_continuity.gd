@@ -4,13 +4,13 @@ extends RefCounted
 const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
 const EPS:=.002
 
-static func join(rows:Array,city:RefCounted,report:Dictionary,obstacles:Array,water_distance:Callable)->Array:
+static func join(rows:Array,city:RefCounted,report:Dictionary,water_distance:Callable)->Array:
 	var result:Array=[]
 	for row:Dictionary in rows:
 		if result.is_empty() or not _adjacent(result[-1],row):result.append(row);continue
 		var previous:Dictionary=result[-1]
 		var bridge:=_bridge(previous,row)
-		if bridge.size()<3 or obstacles.any(func(box):return Frame.boxes_overlap({"polygon":bridge},Frame.grow(box,-EPS))) or float(water_distance.call({"polygon":bridge}))<.05:
+		if bridge.size()<3 or _blocked(city,bridge) or float(water_distance.call({"polygon":bridge}))<.05:
 			result.append(row);continue
 		var merged:Dictionary=previous.duplicate(true);var evidence:Dictionary=merged.evidence
 		evidence.segments=previous.evidence.get("segments",[previous.evidence.segment]).duplicate()
@@ -35,6 +35,15 @@ static func join(rows:Array,city:RefCounted,report:Dictionary,obstacles:Array,wa
 		merged.eligibility={"district":eligible,"warm":false,"reason":"qualified" if eligible else "network_waiting" if not report.network_ready else "height_access_missing" if evidence.rejected_entries.any(func(e):return not served.has(e.house_id)) else "public_entry_missing" if served.size()!=merged.members.size() else "street_disconnected"}
 		result[-1]=merged
 	return result
+
+static func _blocked(city: RefCounted, bridge: PackedVector2Array) -> bool:
+	var shape := {"polygon":bridge}
+	var nearby := preload("res://scripts/world/city_creation_spatial_chunks.gd").query_houses(city,Frame.bounds(shape))
+	for house: Dictionary in nearby:
+		for cell: Dictionary in house.cells:
+			if Frame.boxes_overlap(shape, Frame.grow(Frame.footprint(house,cell), -EPS)):
+				return true
+	return false
 
 static func _adjacent(a:Dictionary,b:Dictionary)->bool:
 	var left:Dictionary=a.evidence;var right:Dictionary=b.evidence

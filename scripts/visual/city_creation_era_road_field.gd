@@ -63,16 +63,55 @@ func prepare(city:RefCounted)->void:
 				for z in range(low.y,high.y+1):
 					for x in range(low.x,high.x+1):dirty[z*COLUMNS+x]=true
 	changed_layers.clear()
-	for layer:int in dirty:
-		var image:=Image.create(TEXELS,TEXELS,false,Image.FORMAT_RGBA8)
-		var start:=ORIGIN+Vector2(layer%COLUMNS,layer/COLUMNS)*TILE
-		if not enabled:image.fill(Color(1,0,0,0))
+	var district_bounds: Array = []
+	if enabled:
+		for district: Dictionary in city.districts:
+			var pts: Array = district.points
+			var db := Rect2(Vector2(float(pts[0][0]), float(pts[0][1])), Vector2.ZERO)
+			for p: Array in pts: db = db.expand(Vector2(float(p[0]), float(p[1])))
+			district_bounds.append(db.grow(float(district.width) * 0.5 + 1.5))
+	var blank_data := PackedByteArray()
+	blank_data.resize(TEXELS * TEXELS * 4)
+	for pi in range(0, TEXELS * TEXELS * 4, 4): blank_data[pi] = 255
+	var dirty_list: Array = dirty.keys()
+	var built_imgs: Array = []
+	built_imgs.resize(dirty_list.size())
+	var build_layer := func(idx: int) -> void:
+		var layer: int = int(dirty_list[idx])
+		var start := ORIGIN + Vector2(layer % COLUMNS, layer / COLUMNS) * TILE
+		var layer_rect := Rect2(start - Vector2.ONE * PIXEL, Vector2.ONE * (TILE + PIXEL * 2.0))
+		var hits_any := false
+		if enabled:
+			for db: Rect2 in district_bounds:
+				if layer_rect.intersects(db, true): hits_any = true; break
+		if not hits_any:
+			built_imgs[idx] = Image.create_from_data(TEXELS, TEXELS, false, Image.FORMAT_RGBA8, blank_data)
 		else:
+			var buf := PackedByteArray()
+			buf.resize(TEXELS * TEXELS * 4)
+			var off := 0
 			for z in range(TEXELS):
+				var wz := start.y + (float(z) - 0.5) * PIXEL
 				for x in range(TEXELS):
-					var value:=weights(city,start+(Vector2(x,z)-Vector2.ONE*.5)*PIXEL)
-					image.set_pixel(x,z,Color(value.x,value.y,value.z,value.w))
-		if first_build or images[layer].get_data()!=image.get_data():images[layer]=image;changed_layers.append(layer)
+					var wx := start.x + (float(x) - 0.5) * PIXEL
+					var value := weights(city, Vector2(wx, wz))
+					buf[off] = clampi(roundi(value.x * 255.0), 0, 255)
+					buf[off + 1] = clampi(roundi(value.y * 255.0), 0, 255)
+					buf[off + 2] = clampi(roundi(value.z * 255.0), 0, 255)
+					buf[off + 3] = clampi(roundi(value.w * 255.0), 0, 255)
+					off += 4
+			built_imgs[idx] = Image.create_from_data(TEXELS, TEXELS, false, Image.FORMAT_RGBA8, buf)
+	if dirty_list.size() >= 8:
+		var gid := WorkerThreadPool.add_group_task(build_layer, dirty_list.size(), 4, true, "EraRoadField")
+		WorkerThreadPool.wait_for_group_task_completion(gid)
+	else:
+		for idx in range(dirty_list.size()): build_layer.call(idx)
+	for idx in range(dirty_list.size()):
+		var layer: int = int(dirty_list[idx])
+		var image: Image = built_imgs[idx]
+		if first_build or images[layer].get_data() != image.get_data():
+			images[layer] = image
+			changed_layers.append(layer)
 	previous=current
 	stats={"prepared_layers":dirty.size(),"changed_layers":changed_layers.size(),"uploaded_layers":0,"uploaded_bytes":0,"prepare_ms":float(Time.get_ticks_usec()-began)/1000.}
 func upload()->void:

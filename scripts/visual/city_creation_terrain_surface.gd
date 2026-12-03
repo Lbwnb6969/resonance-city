@@ -65,21 +65,21 @@ func prepare_blocks() -> Array:
 	stats.elapsed_ms = float(Time.get_ticks_usec()-started)/1000.0
 	return changes
 
-func _point(at: Vector2) -> Vector3:
-	return Vector3(at.x,_vertex_height(at),at.y)
+func begin_meshes(changes: Array) -> Dictionary:
+	if changes.is_empty(): return {}
+	# The prepared height field stays immutable while each worker builds one
+	# distinct chunk packet. Keep the authored publication order.
+	var packets: Array = []
+	packets.resize(changes.size())
+	var prepare_block := func(index: int) -> void:
+		packets[index] = prepare_mesh(changes[index][1])
+	var task := WorkerThreadPool.add_group_task(prepare_block,changes.size(),mini(4,changes.size()),true,"Terrain chunk mesh")
+	return {"task":task,"packets":packets}
 
-func _vertex_height(at: Vector2) -> float:
-	var grid := (at-Terrain.LAND_RECT.position)/Terrain.STEP
-	var x := clampi(roundi(grid.x),0,Terrain.COLUMNS-1)
-	var z := clampi(roundi(grid.y),0,Terrain.ROWS-1)
-	return state._ground_terrain.vertices[z*Terrain.COLUMNS+x]
-
-func _normal(at: Vector2) -> Vector3:
-	# Original TG terrain_derivative converts metric differences to slope;
-	# .5m is this scene's vertex pitch, rather than the original 130/512m.
-	var dx := _vertex_height(at+Vector2(Terrain.STEP,0))-_vertex_height(at-Vector2(Terrain.STEP,0))
-	var dz := _vertex_height(at+Vector2(0,Terrain.STEP))-_vertex_height(at-Vector2(0,Terrain.STEP))
-	return Vector3(-dx,2.0*Terrain.STEP,-dz).normalized()
+func finish_meshes(changes: Array, pending: Dictionary) -> void:
+	if pending.is_empty(): return
+	WorkerThreadPool.wait_for_group_task_completion(pending.task)
+	for index in range(changes.size()): changes[index].append(pending.packets[index])
 
 func prepare_mesh(bounds:Rect2)->Dictionary:
 	# Values only: budget workers prepare the exact visible and collision
@@ -89,20 +89,39 @@ func prepare_mesh(bounds:Rect2)->Dictionary:
 	var indices := PackedInt32Array()
 	var columns := roundi(bounds.size.x/Terrain.STEP)+1
 	var rows := roundi(bounds.size.y/Terrain.STEP)+1
+	var heights: PackedFloat32Array = state._ground_terrain.vertices
+	var start := Vector2i(((bounds.position-Terrain.LAND_RECT.position)/Terrain.STEP).round())
+	vertices.resize(columns*rows)
+	normals.resize(vertices.size())
+	indices.resize((columns-1)*(rows-1)*6)
 	for z in range(rows):
+		var row := start.y+z
+		var row_index := row*Terrain.COLUMNS
+		var previous := maxi(row-1,0)*Terrain.COLUMNS
+		var following := mini(row+1,Terrain.ROWS-1)*Terrain.COLUMNS
 		for x in range(columns):
+			var column := start.x+x
 			var at := bounds.position+Vector2(x,z)*Terrain.STEP
-			vertices.append(_point(at))
-			normals.append(_normal(at))
+			var index := z*columns+x
+			var dx := heights[row_index+mini(column+1,Terrain.COLUMNS-1)]-heights[row_index+maxi(column-1,0)]
+			var dz := heights[following+column]-heights[previous+column]
+			vertices[index] = Vector3(at.x,heights[row_index+column],at.y)
+			normals[index] = Vector3(-dx,2.0*Terrain.STEP,-dz).normalized()
+	var cursor := 0
 	for z in range(rows-1):
 		for x in range(columns-1):
 			var a := z*columns+x
 			var b := a+1
 			var d := a+columns
 			var c := d+1
-			# Godot front faces are clockwise. The a-c diagonal also defines
-			# State's two barycentric height planes.
-			indices.append_array(PackedInt32Array([a,b,c,a,c,d]))
+			# Clockwise winding preserves State's a-c height diagonal.
+			indices[cursor] = a
+			indices[cursor+1] = b
+			indices[cursor+2] = c
+			indices[cursor+3] = a
+			indices[cursor+4] = c
+			indices[cursor+5] = d
+			cursor += 6
 	# Close the outer land slab; internal chunk edges have no skirts.
 	for z in range(rows-1):
 		if bounds.position.x==Terrain.LAND_RECT.position.x: _skirt(vertices,normals,indices,z*columns,(z+1)*columns,Vector3.LEFT)

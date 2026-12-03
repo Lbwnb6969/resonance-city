@@ -21,7 +21,7 @@ static func preview(owner:Node3D,points:Array[Vector2])->bool:
 	if owner.water_kind!="channel":return false
 	var check:Dictionary=owner.state.preview_water(points,owner.water_width,"channel")
 	if check.ok or check.get("conflicts",[]).is_empty() or check.conflicts.any(func(c):return c.kind!="road"):return false
-	owner.water_status.text="松开查看过水通路；确认前不改动城市。"
+	owner.tool_options.set_status("water","松开查看过水通路；确认前不改动城市。")
 	owner.town.preview_water(points,owner.water_width,false,check.conflicts)
 	return true
 static func finish(owner:Node3D)->bool:

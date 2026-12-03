@@ -10,7 +10,11 @@ static func setup(inspector:Node)->void:
  for connection:Dictionary in pop.expand_button.pressed.get_connections():pop.expand_button.pressed.disconnect(connection.callable)
  pop.expand_button.pressed.connect(func()->void:pop.color_panel.hide();pop._toggle_colors();inspector.show_page("appearance"))
  inspector.appearance_button.reparent(ring.heading.get_child(0));inspector.appearance_button.text="详情";inspector.appearance_button.custom_minimum_size=Vector2(44,30)
- inspector.purpose_button.reparent(inspector.appearance);inspector.appearance.move_child(inspector.purpose_button,0)
+ var quick_row:Control=inspector.appearance.find_child("HouseQuickActions",false,false)
+ if quick_row!=null:
+  inspector.purpose_button.reparent(quick_row);inspector.purpose_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;inspector.purpose_button.custom_minimum_size.y=32;quick_row.move_child(inspector.purpose_button,0)
+ else:
+  inspector.purpose_button.reparent(inspector.appearance);inspector.appearance.move_child(inspector.purpose_button,0)
  preload("res://scripts/ui/city_creation_organic_stamp.gd").new().setup(pop)
  preload("res://scripts/ui/city_creation_house_style_picker.gd").new().setup(pop)
  ring.left.show();ring.right.show()

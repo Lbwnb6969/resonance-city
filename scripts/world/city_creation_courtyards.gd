@@ -11,6 +11,7 @@ const FOUNTAIN_RADIUS := 0.73
 const SIDES := [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
 var rebuild_count := 0
 var _signature: Variant = null
+var _hole_signature: Variant = null
 var _plant_signature: Variant = null
 var _cache: Array[Dictionary] = []
 var _holes: Array[Dictionary] = []
@@ -20,6 +21,7 @@ var _obstacles: Dictionary = {}
 func copy_cache_from(source: RefCounted) -> void:
 	# Published arrays/dictionaries are never edited. Each rebuild replaces them.
 	_signature = source._signature
+	_hole_signature = source._hole_signature
 	_plant_signature = source._plant_signature
 	_cache.assign(source._cache)
 	_holes.assign(source._holes)
@@ -31,10 +33,13 @@ func plans(city: RefCounted) -> Array[Dictionary]:
 	var geometry:Array=Frontage.ground_geometry(city.houses,true)
 	var signature := hash([geometry,city.roads,city.waters])
 	var plant_signature := hash(city.plants)
+	var hole_signature := hash([geometry,city.waters])
+	if _hole_signature != hole_signature:
+		_hole_signature = hole_signature
+		_holes = _find_holes(city)
 	if _signature != signature:
 		_signature = signature
-		_holes = _find_holes(city)
-		_obstacles = _make_obstacles(city)
+		_obstacles = _make_obstacles(city) if not _holes.is_empty() else {}
 		rebuild_count += 1
 		_plant_signature = null
 	# Trees affect only decoration, not room topology or paving. Keep one current
@@ -192,8 +197,7 @@ func _make_obstacles(city: RefCounted) -> Dictionary:
 			if not layout.is_empty():
 				result.gatherings.append([layout.center,layout.center,3.0])
 				result.gatherings.append([layout.entrance,layout.center,1.2])
-	var junctions := Junctions.new()
-	junctions.prepare(city)
+	var junctions: RefCounted = city.road_junctions()
 	for road: Dictionary in city.roads:
 		for index in range(1,road.points.size()):
 			result.roads.append([_point(road.points[index-1]),_point(road.points[index]),float(road.width)*0.5+0.30])

@@ -1,5 +1,6 @@
 extends RefCounted
 const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
+const SpatialChunks=preload("res://scripts/world/city_creation_spatial_chunks.gd")
 enum Kind { SPLIT_GABLE_CHALET, MONO_PITCH_PAVILION, STEPPED_TERRACE_HOUSE, TIMBER_PANORAMA, TWIN_GABLE, GREEN_LODGE }
 static func kind_for(house: Dictionary) -> int:
 	if house.get("architecture","")=="recessed_townhouse":return Kind.SPLIT_GABLE_CHALET
@@ -24,7 +25,9 @@ static func front(city, house: Dictionary) -> Vector2i:
 			var height: float = city.raw_terrain_height(sample)+distance*.001
 			if height<nearest: nearest=height; toward=Vector2(side)
 	else:
-		for source: Dictionary in city.roads+city.waters:
+		var local_roads: Array = SpatialChunks.query_roads(city, Rect2(at, Vector2.ZERO).grow(12.0))
+		var sources: Array = (local_roads if not local_roads.is_empty() else city.roads) + city.waters
+		for source: Dictionary in sources:
 			for i in range(1,source.points.size()):
 				var a := Vector2(source.points[i-1][0],source.points[i-1][1]); var b := Vector2(source.points[i][0],source.points[i][1])
 				var delta := Geometry2D.get_closest_point_to_segment(at,a,b)-at
@@ -43,9 +46,10 @@ static func top(house: Dictionary, cell: Dictionary) -> bool:
 static func seams(city, house: Dictionary, cell: Dictionary, direction: Vector2i) -> Array[bool]:
 	var result: Array[bool] = [false,false]
 	var at := Vector2(house.origin[0]+cell.x*1.8,house.origin[1]+cell.z*1.8)
+	var nearby: Array = SpatialChunks.query_houses(city, Rect2(at, Vector2.ZERO).grow(2.5))
 	for index in range(2):
 		var target := at+Vector2(direction)*1.8*(-1. if index==0 else 1.)
-		for other: Dictionary in city.houses:
+		for other: Dictionary in nearby:
 			if preload("res://scripts/world/city_creation_acoustic_shell.gd").active(city,other):continue
 			if str(other.id)!=str(house.id) and (not is_zero_approx(Frame.yaw(house)) or not is_zero_approx(Frame.yaw(other))):continue
 			if city.house_era(other)!="modern_eco" or absf(float(other.get("base_y",0.))-float(house.get("base_y",0.)))>.002: continue

@@ -7,6 +7,10 @@ const Mass=preload("res://scripts/visual/city_creation_ancient_mass.gd")
 const Civic=preload("res://scripts/world/city_creation_neoclassical_civic_plan.gd")
 
 static func collect(city:RefCounted)->Array:
+	var key := [city.get_instance_id(), city.revision]
+	var cached: Dictionary = city.get_meta("_public_space_obstacles_cache", {})
+	if cached.get("key") == key:
+		return cached.rows
 	var result:Array=[]
 	for house:Dictionary in city.houses:
 		for cell:Dictionary in house.cells:result.append({"owner":house.id,"attachment":false,"shape":Frame.footprint(house,cell)})
@@ -28,8 +32,9 @@ static func collect(city:RefCounted)->Array:
 		if city.house_era(house)=="renaissance":
 			var hall:=Civic.guild(city,house)
 			if not hall.is_empty():
-				for x:float in [-.56,.56]:_column(result,house,Vector2(hall.center)+Vector2(x,1.29).rotated(-float(hall.yaw)),Vector2(.12,.18),float(hall.yaw))
+				for x:float in [-.56,.56]:_column(result,house,Vector2(hall.center)+Vector2(x+float(hall.get("portico_x",0.)),1.29).rotated(-float(hall.yaw)),Vector2(.12,.18),float(hall.yaw))
 	for item:Dictionary in city.placed_landmarks:result.append({"owner":item.id,"attachment":false,"shape":city.PlacedLandmarks.footprint(item)})
+	city.set_meta("_public_space_obstacles_cache", {"key": key, "rows": result})
 	return result
 
 static func _column(result:Array,house:Dictionary,at:Vector2,half:Vector2,angle:float=0.)->void:

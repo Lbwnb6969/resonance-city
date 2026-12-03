@@ -15,9 +15,11 @@ func fixture(yaw:float=0.)->Dictionary:
 	var city:=State.new();city.initialize_free();Brush.select(city,"pastoral","townhouse")
 	var origin:=Vector2(-25,-20);var ok:bool=city.add_house(origin).ok and city.rotate_house("h1",yaw).ok
 	var points:Array[Vector2]=[]
-	for at:Vector2 in [Vector2(-3,2.2),Vector2(3,2.2)]:points.append(origin+at.rotated(-yaw))
-	ok=city.add_road(points,"path","none").ok and ok
-	return {"city":city,"ok":ok,"target":origin+Vector2(0,2.2).rotated(-yaw)}
+	# The narrow street is reachable from the ordinary doorstep but outside
+	# the automatic roadside porch's activation range.
+	for at:Vector2 in [Vector2(-3,2.32),Vector2(3,2.32)]:points.append(origin+at.rotated(-yaw))
+	ok=city.add_road(points,"path","none",.8).ok and ok
+	return {"city":city,"ok":ok,"target":origin+Vector2(0,2.32).rotated(-yaw)}
 func run()->void:
 	for arg:String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out-dir="):out=arg.trim_prefix("--out-dir=")

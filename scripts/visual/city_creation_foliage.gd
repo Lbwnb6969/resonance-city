@@ -8,12 +8,13 @@ extends RefCounted
 const SIDES := 14
 const RINGS := 6
 var _parts: Dictionary = {}
+var _cpu_parts: Dictionary = {}
 var _materials: Dictionary = {}
 
-func parts(kind: String, variant: int) -> Dictionary:
+func prepare_cpu(kind: String, variant: int) -> Dictionary:
 	variant = posmod(variant, 3)
 	var key := "%s:%d" % [kind, variant]
-	if _parts.has(key): return _parts[key]
+	if _cpu_parts.has(key): return _cpu_parts[key]
 	var leaves := _geometry()
 	var wood := _geometry()
 	var rng := RandomNumberGenerator.new()
@@ -22,8 +23,18 @@ func parts(kind: String, variant: int) -> Dictionary:
 		_flowers(leaves,wood,rng,variant,kind)
 		for i in range(wood.colors.size()):wood.colors[i].a=0.
 	else:preload("res://scripts/visual/city_creation_tree_crown.gd").append(self,leaves,wood,rng,variant,kind)
-	var result := {"canopy":_mesh(leaves)}
-	if not wood.vertices.is_empty(): result["trunk"] = _mesh(wood)
+	var raw := {"canopy": leaves}
+	if not wood.vertices.is_empty(): raw["trunk"] = wood
+	_cpu_parts[key] = raw
+	return raw
+
+func parts(kind: String, variant: int) -> Dictionary:
+	variant = posmod(variant, 3)
+	var key := "%s:%d" % [kind, variant]
+	if _parts.has(key): return _parts[key]
+	var raw: Dictionary = _cpu_parts[key] if _cpu_parts.has(key) else prepare_cpu(kind, variant)
+	var result := {"canopy": _mesh(raw.canopy)}
+	if raw.has("trunk"): result["trunk"] = _mesh(raw.trunk)
 	_parts[key] = result
 	return result
 

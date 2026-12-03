@@ -107,11 +107,9 @@ func _live(city: RefCounted)->void:
 	_check(changed.ok and rails>0,"real in-place tram upgrade installs paired metal rails")
 	demo._after_edit(demo.state.undo(),"history");await _wait()
 	demo.ui_layer.visible=true;demo.select_tool(2)
-	var options: Node=demo.road_panel.find_child("RoadStyle",true,false)
-	_check(options!=null and options.item_count==4 and demo.road_panel.find_child("RoadRoundabout",true,false)!=null,"road panel exposes four styles and the one-click roundabout mode")
+	_check(demo.tool_options.item_count("RoadStyle")>=4 and demo.tool_options.has_option("RoadRoundabout"),"ToolOptionsStore exposes road styles and the one-click roundabout mode")
 	await RenderingServer.frame_post_draw;root.get_texture().get_image().save_png(OUT+"/03_road_tools.png")
-	var mode: CheckButton=demo.road_panel.find_child("RoadRoundabout",true,false)
-	mode.button_pressed=true
+	demo.tool_options.set_toggle("RoadRoundabout",true)
 	var point: Vector2=demo.camera.unproject_position(Vector3(CENTER.x,demo.state.street_height(CENTER),CENTER.y))
 	await _click(point,true);await _wait()
 	_check(State.Roundabouts.all(demo.state.roads).is_empty(),"actual shift-click in roundabout tool restores plain junction")

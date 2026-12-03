@@ -225,7 +225,7 @@ func _run() -> void:
 	demo.selected_district="d1";demo.focus=Vector3(-5,0.7,-1);demo.zoom=24;demo.pitch=0.78;demo._update_camera()
 	await _key(KEY_8)
 	await create_timer(.28).timeout
-	_check(demo.tool==7 and not demo.district_panel.is_visible_in_tree() and demo.tactile_dock.button_for("DistrictReply").is_visible_in_tree(),"actual key eight opens live district reply seal")
+	_check(demo.tool==7 and demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")==null and demo.tool_options.has_option("DistrictReply"),"actual key eight opens district tool backed by ToolOptionsStore")
 	await process_frame;await process_frame
 	var pairs: Array = demo.life.district_reply_pairs()
 	_check(not pairs.is_empty() and bool(demo.music.reply.report().ready),"real published Network derives eligible cross-district pair")

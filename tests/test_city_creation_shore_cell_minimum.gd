@@ -2,7 +2,7 @@ extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Bed=preload("res://scripts/visual/city_creation_shore_road_bed.gd")
-const OldBed=preload("res://tests/fixtures/published_baselines/shore_cell_minimum_20261106/original_bed.gd")
+const OldBed=preload("res://验证记录/PlayTest/shore_cell_minimum_20261106/original_bed.gd")
 func _initialize()->void:run.call_deferred()
 func run()->void:
 	var out:=""

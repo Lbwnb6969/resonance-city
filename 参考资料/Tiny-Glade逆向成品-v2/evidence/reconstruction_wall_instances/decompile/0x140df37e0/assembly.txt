@@ -1,0 +1,167 @@
+0000000140df37e0  55                       push     rbp
+0000000140df37e1  56                       push     rsi
+0000000140df37e2  4881ecf8000000           sub      rsp, 0xf8
+0000000140df37e9  488dac2480000000         lea      rbp, [rsp + 0x80]
+0000000140df37f1  440f295560               movaps   xmmword ptr [rbp + 0x60], xmm10
+0000000140df37f6  440f294d50               movaps   xmmword ptr [rbp + 0x50], xmm9
+0000000140df37fb  440f294540               movaps   xmmword ptr [rbp + 0x40], xmm8
+0000000140df3800  0f297d30                 movaps   xmmword ptr [rbp + 0x30], xmm7
+0000000140df3804  0f297520                 movaps   xmmword ptr [rbp + 0x20], xmm6
+0000000140df3808  48c74518feffffff         mov      qword ptr [rbp + 0x18], 0xfffffffffffffffe
+0000000140df3810  f3440f104a10             movss    xmm9, dword ptr [rdx + 0x10]
+0000000140df3816  f3440f104214             movss    xmm8, dword ptr [rdx + 0x14]
+0000000140df381c  410f28c1                 movaps   xmm0, xmm9
+0000000140df3820  f3410f59c0               mulss    xmm0, xmm8
+0000000140df3825  0f57c9                   xorps    xmm1, xmm1
+0000000140df3828  0f2ec1                   ucomiss  xmm0, xmm1
+0000000140df382b  0f86b1010000             jbe      0x140df39e2
+0000000140df3831  4889ce                   mov      rsi, rcx
+0000000140df3834  f2440f1012               movsd    xmm10, qword ptr [rdx]
+0000000140df3839  f20f107208               movsd    xmm6, qword ptr [rdx + 8]
+0000000140df383e  e81db628ff               call     0x14007ee60 ; log::impl$17::log | log::impl$17::flush
+0000000140df3843  b920000000               mov      ecx, 0x20
+0000000140df3848  ba04000000               mov      edx, 4
+0000000140df384d  e85e828bff               call     0x1406abab0 ; _RNvCsfLfy6EI15iL_7___rustc12___rust_alloc
+0000000140df3852  4885c0                   test     rax, rax
+0000000140df3855  0f849f010000             je       0x140df39fa
+0000000140df385b  0f2805be3f0402           movaps   xmm0, xmmword ptr [rip + 0x2043fbe]
+0000000140df3862  410f57c2                 xorps    xmm0, xmm10
+0000000140df3866  410fc6c201               shufps   xmm0, xmm10, 1
+0000000140df386b  440fc6d084               shufps   xmm10, xmm0, 0x84
+0000000140df3870  f30f1005c0360402         movss    xmm0, dword ptr [rip + 0x20436c0]
+0000000140df3878  410f28c9                 movaps   xmm1, xmm9
+0000000140df387c  f30f59c8                 mulss    xmm1, xmm0
+0000000140df3880  f3410f59c0               mulss    xmm0, xmm8
+0000000140df3885  0f28d1                   movaps   xmm2, xmm1
+0000000140df3888  0fc6d100                 shufps   xmm2, xmm1, 0
+0000000140df388c  0fc6c800                 shufps   xmm1, xmm0, 0
+0000000140df3890  410f59ca                 mulps    xmm1, xmm10
+0000000140df3894  0f28f9                   movaps   xmm7, xmm1
+0000000140df3897  660f15f9                 unpckhpd xmm7, xmm1
+0000000140df389b  0f58f9                   addps    xmm7, xmm1
+0000000140df389e  0f58fe                   addps    xmm7, xmm6
+0000000140df38a1  f30f101da7360402         movss    xmm3, dword ptr [rip + 0x20436a7]
+0000000140df38a9  f3440f59cb               mulss    xmm9, xmm3
+0000000140df38ae  410f28c9                 movaps   xmm1, xmm9
+0000000140df38b2  0fc6c800                 shufps   xmm1, xmm0, 0
+0000000140df38b6  410f59ca                 mulps    xmm1, xmm10
+0000000140df38ba  0f28c1                   movaps   xmm0, xmm1
+0000000140df38bd  660f15c1                 unpckhpd xmm0, xmm1
+0000000140df38c1  0f58c1                   addps    xmm0, xmm1
+0000000140df38c4  f30f16e0                 movshdup xmm4, xmm0
+0000000140df38c8  f30f16ce                 movshdup xmm1, xmm6
+0000000140df38cc  f30f58cc                 addss    xmm1, xmm4
+0000000140df38d0  f3440f59c3               mulss    xmm8, xmm3
+0000000140df38d5  450fc6c800               shufps   xmm9, xmm8, 0
+0000000140df38da  450f59ca                 mulps    xmm9, xmm10
+0000000140df38de  410f28d9                 movaps   xmm3, xmm9
+0000000140df38e2  66410f15d9               unpckhpd xmm3, xmm9
+0000000140df38e7  410f58d9                 addps    xmm3, xmm9
+0000000140df38eb  410fc6d004               shufps   xmm2, xmm8, 4
+0000000140df38f0  410f59d2                 mulps    xmm2, xmm10
+0000000140df38f4  0f28e2                   movaps   xmm4, xmm2
+0000000140df38f7  660f15e2                 unpckhpd xmm4, xmm2
+0000000140df38fb  0f58e2                   addps    xmm4, xmm2
+0000000140df38fe  f30f1138                 movss    dword ptr [rax], xmm7
+0000000140df3902  0f28d7                   movaps   xmm2, xmm7
+0000000140df3905  0fc6d601                 shufps   xmm2, xmm6, 1
+0000000140df3909  0fc6d618                 shufps   xmm2, xmm6, 0x18
+0000000140df390d  0fc6c310                 shufps   xmm0, xmm3, 0x10
+0000000140df3911  0fc6c3e2                 shufps   xmm0, xmm3, 0xe2
+0000000140df3915  0fc6dc10                 shufps   xmm3, xmm4, 0x10
+0000000140df3919  0fc6e320                 shufps   xmm4, xmm3, 0x20
+0000000140df391d  f30f101dcb3e0402         movss    xmm3, dword ptr [rip + 0x2043ecb]
+0000000140df3925  f30f10e3                 movss    xmm4, xmm3
+0000000140df3929  0f58e2                   addps    xmm4, xmm2
+0000000140df392c  0f116004                 movups   xmmword ptr [rax + 4], xmm4
+0000000140df3930  0fc6f6e1                 shufps   xmm6, xmm6, 0xe1
+0000000140df3934  0f58c6                   addps    xmm0, xmm6
+0000000140df3937  0f134014                 movlps   qword ptr [rax + 0x14], xmm0
+0000000140df393b  f30f11481c               movss    dword ptr [rax + 0x1c], xmm1
+0000000140df3940  48c745f804000000         mov      qword ptr [rbp - 8], 4
+0000000140df3948  48894500                 mov      qword ptr [rbp], rax
+0000000140df394c  48c7450804000000         mov      qword ptr [rbp + 8], 4
+0000000140df3954  c6451701                 mov      byte ptr [rbp + 0x17], 1
+0000000140df3958  488d4df8                 lea      rcx, [rbp - 8]
+0000000140df395c  e88f9ef901               call     0x142d8d7f0 ; _ZN5alloc7raw_vec19RawVec$LT$T$C$A$GT$8grow_one17h0d08d46ae5955782E | _ZN5alloc7raw_vec19RawVec$LT$T$C$A$GT$8grow_one17h6367526c121b8034E
+0000000140df3961  90                       nop      
+0000000140df3962  488b4500                 mov      rax, qword ptr [rbp]
+0000000140df3966  0f137820                 movlps   qword ptr [rax + 0x20], xmm7
+0000000140df396a  48c7450805000000         mov      qword ptr [rbp + 8], 5
+0000000140df3972  0f1045f8                 movups   xmm0, xmmword ptr [rbp - 8]
+0000000140df3976  0f2945e0                 movaps   xmmword ptr [rbp - 0x20], xmm0
+0000000140df397a  48c745f005000000         mov      qword ptr [rbp - 0x10], 5
+0000000140df3982  c6451700                 mov      byte ptr [rbp + 0x17], 0
+0000000140df3986  488d4da8                 lea      rcx, [rbp - 0x58]
+0000000140df398a  488d55e0                 lea      rdx, [rbp - 0x20]
+0000000140df398e  4531c0                   xor      r8d, r8d
+0000000140df3991  e8fad228ff               call     0x140080c90 ; _ZN5utils5curve21Curve$LT$T$C$CSem$GT$19try_new_from_points17h18eddd6514be63e0E | _ZN5utils5curve21Curve$LT$T$C$CSem$GT$19try_new_from_points17h7040a5328b0448bbE
+0000000140df3996  90                       nop      
+0000000140df3997  31c0                     xor      eax, eax
+0000000140df3999  483b45a8                 cmp      rax, qword ptr [rbp - 0x58]
+0000000140df399d  706a                     jo       0x140df3a09
+0000000140df399f  488b45d8                 mov      rax, qword ptr [rbp - 0x28]
+0000000140df39a3  48894630                 mov      qword ptr [rsi + 0x30], rax
+0000000140df39a7  0f1045a8                 movups   xmm0, xmmword ptr [rbp - 0x58]
+0000000140df39ab  0f104db8                 movups   xmm1, xmmword ptr [rbp - 0x48]
+0000000140df39af  0f1055c8                 movups   xmm2, xmmword ptr [rbp - 0x38]
+0000000140df39b3  0f115620                 movups   xmmword ptr [rsi + 0x20], xmm2
+0000000140df39b7  0f114e10                 movups   xmmword ptr [rsi + 0x10], xmm1
+0000000140df39bb  0f1106                   movups   xmmword ptr [rsi], xmm0
+0000000140df39be  4889f0                   mov      rax, rsi
+0000000140df39c1  0f287520                 movaps   xmm6, xmmword ptr [rbp + 0x20]
+0000000140df39c5  0f287d30                 movaps   xmm7, xmmword ptr [rbp + 0x30]
+0000000140df39c9  440f284540               movaps   xmm8, xmmword ptr [rbp + 0x40]
+0000000140df39ce  440f284d50               movaps   xmm9, xmmword ptr [rbp + 0x50]
+0000000140df39d3  440f285560               movaps   xmm10, xmmword ptr [rbp + 0x60]
+0000000140df39d8  4881c4f8000000           add      rsp, 0xf8
+0000000140df39df  5e                       pop      rsi
+0000000140df39e0  5d                       pop      rbp
+0000000140df39e1  c3                       ret      
+0000000140df39e2  488d0d31c04002           lea      rcx, [rip + 0x240c031] ; 'assertion failed: self.area() > 0.0'
+0000000140df39e9  4c8d05c0c24002           lea      r8, [rip + 0x240c2c0]
+0000000140df39f0  ba23000000               mov      edx, 0x23
+0000000140df39f5  e8b649fd01               call     0x142dc83b0 ; core::panicking::panic | _RNvNtCs8icZUrvfcq9_4core9panicking5panic
+0000000140df39fa  b904000000               mov      ecx, 4
+0000000140df39ff  ba20000000               mov      edx, 0x20
+0000000140df3a04  e80844fd01               call     0x142dc7e11 ; alloc::alloc::handle_alloc_error | _RNvNtCs1f2BdUxKfgg_5alloc5alloc18handle_alloc_error
+0000000140df3a09  0f1045b0                 movups   xmm0, xmmword ptr [rbp - 0x50]
+0000000140df3a0d  0f2945e0                 movaps   xmmword ptr [rbp - 0x20], xmm0
+0000000140df3a11  c6451700                 mov      byte ptr [rbp + 0x17], 0
+0000000140df3a15  488d05acc24002           lea      rax, [rip + 0x240c2ac]
+0000000140df3a1c  4889442420               mov      qword ptr [rsp + 0x20], rax
+0000000140df3a21  488d0de0905f02           lea      rcx, [rip + 0x25f90e0] ; 'called `Result::unwrap()` on an `Err` valuecrates/utils/src/curve/mod.rs'
+0000000140df3a28  4c8d0db9905f02           lea      r9, [rip + 0x25f90b9]
+0000000140df3a2f  4c8d45e0                 lea      r8, [rbp - 0x20]
+0000000140df3a33  ba2b000000               mov      edx, 0x2b
+0000000140df3a38  e83347fd01               call     0x142dc8170 ; core::result::unwrap_failed | _RNvNtCs8icZUrvfcq9_4core6result13unwrap_failed
+0000000140df3a3d  90                       nop      
+0000000140df3a3e  0f0b                     ud2      
+0000000140df3a40  4889542410               mov      qword ptr [rsp + 0x10], rdx
+0000000140df3a45  55                       push     rbp
+0000000140df3a46  56                       push     rsi
+0000000140df3a47  4883ec78                 sub      rsp, 0x78
+0000000140df3a4b  488daa80000000           lea      rbp, [rdx + 0x80]
+0000000140df3a52  440f29542420             movaps   xmmword ptr [rsp + 0x20], xmm10
+0000000140df3a58  440f294c2430             movaps   xmmword ptr [rsp + 0x30], xmm9
+0000000140df3a5e  440f29442440             movaps   xmmword ptr [rsp + 0x40], xmm8
+0000000140df3a64  0f297c2450               movaps   xmmword ptr [rsp + 0x50], xmm7
+0000000140df3a69  0f29742460               movaps   xmmword ptr [rsp + 0x60], xmm6
+0000000140df3a6e  807d1700                 cmp      byte ptr [rbp + 0x17], 0
+0000000140df3a72  741c                     je       0x140df3a90
+0000000140df3a74  488b55f8                 mov      rdx, qword ptr [rbp - 8]
+0000000140df3a78  4885d2                   test     rdx, rdx
+0000000140df3a7b  7413                     je       0x140df3a90
+0000000140df3a7d  488b4d00                 mov      rcx, qword ptr [rbp]
+0000000140df3a81  48c1e203                 shl      rdx, 3
+0000000140df3a85  41b804000000             mov      r8d, 4
+0000000140df3a8b  e830808bff               call     0x1406abac0 ; _RNvCsfLfy6EI15iL_7___rustc14___rust_dealloc
+0000000140df3a90  0f28742460               movaps   xmm6, xmmword ptr [rsp + 0x60]
+0000000140df3a95  0f287c2450               movaps   xmm7, xmmword ptr [rsp + 0x50]
+0000000140df3a9a  440f28442440             movaps   xmm8, xmmword ptr [rsp + 0x40]
+0000000140df3aa0  440f284c2430             movaps   xmm9, xmmword ptr [rsp + 0x30]
+0000000140df3aa6  440f28542420             movaps   xmm10, xmmword ptr [rsp + 0x20]
+0000000140df3aac  4883c478                 add      rsp, 0x78
+0000000140df3ab0  5e                       pop      rsi
+0000000140df3ab1  5d                       pop      rbp
+0000000140df3ab2  c3                       ret      

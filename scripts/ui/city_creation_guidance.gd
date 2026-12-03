@@ -59,20 +59,13 @@ static func apply(demo: Node3D, goal: Dictionary) -> void:
 		match action:
 			"bridge", "scenic_route":
 				demo.road_style = "promenade" if action == "scenic_route" else "path"
-				var button: CheckButton = demo.road_panel.find_child("RoadPromenade", true, false)
-				if button != null:
-					button.set_pressed_no_signal(action == "scenic_route")
-				var styles: OptionButton = demo.road_panel.find_child("RoadStyle", true, false)
-				if styles != null:
-					styles.select(1 if action == "scenic_route" else 0)
+				demo.tool_options.select("RoadStyle", 1 if action == "scenic_route" else 0, false)
 			"highland":
-				demo.terrain_brush.mode = "plateau"
-				demo.terrain_brush.mode_picker.select(demo.terrain_brush.MODES.find("plateau"))
-				demo.terrain_brush.radius = 3.5
-				demo.terrain_brush.radius_picker.select(1)
+				demo.tool_options.select("TerrainMode", demo.terrain_brush.MODES.find("plateau"))
+				demo.tool_options.select("TerrainRadius", 1)
 			"districts":
 				demo.district_link_mode = false
-				demo.district_link_button.set_pressed_no_signal(false)
+				demo.tool_options.set_toggle("DistrictLinkMode", false, false)
 				demo.selected_district = ""
 				var used := {}
 				for house: Dictionary in demo.state.houses:
@@ -82,10 +75,10 @@ static func apply(demo: Node3D, goal: Dictionary) -> void:
 					if not used.has(style):
 						demo.district_style = style
 						break
-				demo.district_style_picker.select(demo.DISTRICT_STYLES.find(demo.district_style))
+				demo.tool_options.select("DistrictStyle", demo.DISTRICT_STYLES.find(demo.district_style), false)
 			"musical_link":
 				demo.district_link_mode = true
-				demo.district_link_button.set_pressed_no_signal(true)
+				demo.tool_options.set_toggle("DistrictLinkMode", true, false)
 				demo.selected_district = ""
 		demo.guided_hint = instruction(goal)
 		demo._refresh_ui()

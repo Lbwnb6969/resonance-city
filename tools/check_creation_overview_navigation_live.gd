@@ -17,7 +17,7 @@ func run()->void:
  demo=Scene.instantiate();demo.persistence=false;demo.start_empty=true;demo.collection_directory=OUT+"/works";root.add_child(demo);await settle();isolate_input();quiet();road_tool=demo.get_meta("road_tool")
  var before:Dictionary=demo.state.snapshot();var history:int=demo.state._undo.size()
  demo.select_tool(5);await key(KEY_ESCAPE);await process_frame
- check(demo.tool==-1 and not demo.vegetation_panel.visible and not demo.tactile_dock.popup.visible,"Escape leaves empty hand and hides tool context")
+ check(demo.tool==-1 and not demo.tactile_dock.popup.visible,"Escape leaves empty hand and hides tool context")
  check(demo.tool_buttons.all(func(b):return not b.active),"empty hand has no active tool seal")
  check(demo.candidate.is_empty() and not demo.house_drawing and not demo.vegetation_drawing,"empty hand has no authoring candidate or stroke")
  var focus:Vector3=demo.focus;var at:=Vector2(500,420)

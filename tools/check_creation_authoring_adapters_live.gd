@@ -15,9 +15,10 @@ func run()->void:
  var draft:Node=demo.get_meta("inspiration_draft");draft.postponed=true;draft.display()
  for size:Vector2i in [Vector2i(1440,900),Vector2i(1024,768)]:
   root.size=size;await create_timer(.26).timeout;await settle()
-  demo.select_tool(2);await settle();await option("RoadMode",1);await option("RoadStyle",2);await option("RoadSize",2)
-  check(demo.road_straight and demo.road_style=="avenue" and demo.road_size==1,"actual road state follows native dock through adapter")
-  await key(KEY_R);check(not demo.road_straight and demo.road_panel.find_child("RoadMode",true,false).selected==0,"keyboard road toggle shares same adapter")
+  demo.select_tool(2);await settle()
+  demo.tool_options.select("RoadMode",1);demo.tool_options.select("RoadStyle",2);demo.tool_options.select("RoadSize",2);await settle()
+  check(demo.road_straight and demo.road_style=="avenue" and demo.road_size==1,"actual road state follows native dock through ToolOptionsStore")
+  await key(KEY_R);check(not demo.road_straight and demo.tool_options.selected_index("RoadMode")==2,"keyboard road toggle shares same ToolOptionsStore")
   await capture("road_%d"%size.x)
   demo.select_tool(5);await settle();await option("Species",1);await option("PlantingMode",1);await option("BrushSize",2)
   check(demo.vegetation_kind==demo.State.GardenSpecies.IDS[1] and not demo.vegetation_single and is_equal_approx(demo.vegetation_radius,2.4),"native vegetation authoring state preserved")

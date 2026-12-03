@@ -48,7 +48,7 @@ func setup(owner: Node3D, parent: Control) -> void:
 		label.custom_minimum_size.x = 0
 		card_col.add_child(label)
 		labels[id] = label
-		var place=preload("res://scripts/ui/city_creation_shape_button.gd").new();place.configure("landmark/"+id,"免费选址");place.pressed.connect(begin.bind(id,""))
+		var place=preload("res://scripts/ui/city_creation_shape_button.gd").new();place.configure("landmark/"+id,"免费选址");place.custom_minimum_size=Vector2(220,88);place.pressed.connect(begin.bind(id,""))
 		place.name = "PlaceSignature_" + id
 		card_col.add_child(place)
 		buttons[id] = place
@@ -71,7 +71,7 @@ func open_panel() -> void:
 
 func refresh() -> void:
 	var free:bool=demo.state.CreationPolicy.is_free(demo.state)
-	intro.text="自由创作可直接选择六座地标；每座限一处，沿岸构件仍需合适水岸。历史里程碑保留。" if free else "里程碑达成即可免费选址落位，赋予全城持久声学与生活增益。"
+	intro.text="六座地标名胜皆可自由选址（每座限一处），临水地标靠近河岸更佳。" if free else "里程碑达成即可免费选址落位，赋予全城持久声学与生活增益。"
 	button.tooltip_text="六座地标可自由选址；每座限一处，可随时移位或回收。" if free else "达成城市与音乐里程碑后，可免费营建六座独占地标名胜（每座限一处，可随时移位或回收）"
 	var placed := {}
 	for house: Dictionary in demo.state.houses:
@@ -94,7 +94,7 @@ func refresh() -> void:
 				buttons[id].add_theme_color_override("font_disabled_color", Color("9b9f8c"))
 		var goal:String=demo.state.Signatures.GOALS[id]
 		if demo.state.Biomes.grants(demo.state.biome_seed,id):goal="地貌赠礼 · 可免费营建" if id==str(demo.state.Biomes.profile(demo.state.biome_seed).gift) else "林间秘境 · 已提前解锁"
-		if free:goal="自由选址 · 原里程碑已记录" if id in demo.state.signature_unlocks else "自由选址 · 历史里程碑未记录"
+		if free:goal="✦ 随时可自由选址（已留存纪念）" if id in demo.state.signature_unlocks else "✦ 随时可自由选址"
 		labels[id].text = goal+("\n"+str(demo.state.Signatures.LOCAL_EFFECTS[id]) if demo.state.Signatures.LOCAL_EFFECTS.has(id) else "")
 	var selected: Dictionary = demo.town._house_record(demo.selected_house)
 	actions.visible = selected.has("signature")

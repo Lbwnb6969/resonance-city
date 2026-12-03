@@ -7,6 +7,7 @@ static func roof_part(part:MeshInstance3D)->bool:
 static func faces(parent:Node3D,roof:bool)->Array[Vector3]:
 	var result:Array[Vector3]=[];var inverse:=parent.global_transform.affine_inverse()
 	for mesh:MeshInstance3D in parent.find_children("*","MeshInstance3D",true,false):
+		if mesh.get_meta("creation_roof_flashing", false):continue
 		if roof_part(mesh)!=roof:continue
 		var transform:=inverse*mesh.global_transform
 		for vertex:Vector3 in mesh.mesh.get_faces():result.append(transform*vertex)
@@ -18,9 +19,9 @@ static func height(surface:Array[Vector3],at:Vector2)->float:
 		if absf(n.y)<.000001:continue
 		if Geometry2D.is_point_in_polygon(at,PackedVector2Array([Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)])):y=maxf(y,a.y-(n.x*(at.x-a.x)+n.z*(at.y-a.z))/n.y)
 	return y
-static func plan(city,parent:Node3D,house:Dictionary,diagnostics:Dictionary={})->Dictionary:
+static func plan(city,parent:Node3D,house:Dictionary,diagnostics:Dictionary={},roof_surface:Array[Vector3]=[])->Dictionary:
 	if not Choice.dormer_supported(city,house):return {}
-	var surface:=faces(parent,true)
+	var surface:=roof_surface if not roof_surface.is_empty() else faces(parent,true)
 	if surface.is_empty():diagnostics.no_roof_surface=true;return {}
 	return from_faces(city,house,surface,faces(parent,false),diagnostics)
 static func from_faces(city,house:Dictionary,surface:Array[Vector3],occupied:Array[Vector3],diagnostics:Dictionary={})->Dictionary:

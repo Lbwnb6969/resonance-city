@@ -6,6 +6,10 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_back;
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform sampler2D wall_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_wall_texture = false;
+uniform sampler2D artisan_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool use_artisan_texture = false;
+uniform float artisan_scale = 0.36;
+uniform float artisan_strength = 0.0;
 uniform vec2 uv_scale = vec2(1.0);
 uniform vec2 uv_offset = vec2(0.0);
 uniform float world_base_y = 0.0;
@@ -14,6 +18,7 @@ uniform float roughness = 0.93;
 uniform float metallic = 0.0;
 uniform float specular = 0.5;
 uniform float micro_normal_strength = 0.022;
+uniform float soil_bevel_light = 0.0;
 uniform int surface_kind = 0;
 uniform vec2 component_bounds = vec2(0.0,1.7);
 
@@ -102,20 +107,32 @@ void fragment() {
 	}
 	gradient -= normal*dot(gradient,normal);
 	vec3 perturbed = safe_normalize(normal-gradient*micro_normal_strength*detail);
+	if (soil_bevel_light > 0.0) {
+		perturbed = safe_normalize(mix(perturbed,vec3(0.0,1.0,0.0),soil_bevel_light));
+	}
 	NORMAL = safe_normalize((VIEW_MATRIX * vec4(perturbed,0.0)).xyz);
 	float pigment = surface_kind == 2 ? 0.065 : (surface_kind == 3 ? 0.05 : 0.035);
 	if (surface_kind == 5) { pigment=.14; }
 	if (surface_kind == 6) { pigment=.045; }
 	base *= 1.0+(grain-0.5)*pigment*detail;
 	base *= mix(vec3(1.0),vec3(1.012,1.0,0.975),grain*0.35*detail);
+	if (use_artisan_texture && artisan_strength > 0.001) {
+		vec3 ax = texture(artisan_texture, world_at.yz * artisan_scale).rgb;
+		vec3 ay = texture(artisan_texture, world_at.xz * artisan_scale).rgb;
+		vec3 az = texture(artisan_texture, world_at.xy * artisan_scale).rgb;
+		vec3 artisan_rgb = ax * weights.x + ay * weights.y + az * weights.z;
+		// Normalize around neutral 0.95 so authored house tint stays faithful while gaining handcrafted surface grain.
+		vec3 artisan_mod = clamp(artisan_rgb / 0.95, vec3(0.84), vec3(1.12));
+		base *= mix(vec3(1.0), artisan_mod, artisan_strength * (0.35 + 0.65 * detail));
+	}
 
 	// The datum belongs to the whole authored house, including raised houses.
 	// Individual BoxMesh origins and joined-wall widths never enter the AO.
 	float height = max(world_at.y-world_base_y,0.0);
 	float facade = 1.0-smoothstep(0.30,0.85,abs(normal.y));
-	float root_cavity = 1.0-0.16*(1.0-smoothstep(0.05,0.66,height))*facade;
+	float root_cavity = 1.0-0.21*(1.0-smoothstep(0.05,0.72,height))*facade;
 	float story_y = mod(height,max(story_height,0.1));
-	float eave_cavity = 1.0-0.10*smoothstep(max(story_height-0.27,0.0),story_height,story_y)*facade;
+	float eave_cavity = 1.0-0.14*smoothstep(max(story_height-0.30,0.0),story_height,story_y)*facade;
 	float cavity = root_cavity*eave_cavity;
 	if (surface_kind > 0) {
 		float span = max(component_bounds.y-component_bounds.x,0.02);
@@ -128,7 +145,10 @@ void fragment() {
 		cavity *= 1.0-0.15*contact*(0.35+0.65*facade);
 		cavity *= 1.0-0.09*lip*facade-0.12*underside;
 	}
-	ALBEDO = base*mix(vec3(0.91,0.95,1.0),vec3(1.0),cavity)*mix(0.96,1.0,cavity);
+	// Subtle meadow-moss grounding where masonry meets grass, plus cool-shade to warm-sunlit cavity balance.
+	float base_moss = (1.0 - smoothstep(0.02, 0.26, height)) * facade * (0.45 + 0.55 * grain);
+	base = mix(base, base * vec3(0.84, 0.89, 0.78), base_moss * 0.14);
+	ALBEDO = base * mix(vec3(0.90, 0.94, 1.0), vec3(1.01, 1.0, 0.98), cavity) * mix(0.95, 1.0, cavity);
 	AO = cavity;
 	AO_LIGHT_AFFECT = 0.40;
 	ROUGHNESS = clamp(roughness+(grain-.5)*detail*(surface_kind==5 ? .10 : (surface_kind==6 ? .06 : 0.)),0.04,1.0);

@@ -17,6 +17,7 @@ const Roundabouts=preload("res://scripts/world/city_creation_roundabouts.gd")
 class DraftCity:
 	extends RefCounted
 	const Frontage=preload("res://scripts/world/city_creation_frontage.gd")
+	const Civic=preload("res://scripts/world/city_creation_neoclassical_civic_plan.gd")
 	var WORLD_RECT: Rect2
 	var houses: Array[Dictionary]=[]
 	var waters: Array[Dictionary]=[]
@@ -42,7 +43,7 @@ class DraftCity:
 				for index in range(1,draft.points.size()):
 					var a:=Vector2(float(draft.points[index-1][0]),float(draft.points[index-1][1]))
 					var b:=Vector2(float(draft.points[index][0]),float(draft.points[index][1]))
-					if Frontage.hits_rect(a,b,region): return Frontage.entrances(house,roads,houses)
+					if Frontage.hits_rect(a,b,region): return Frontage.entrances(house,roads,houses,Civic.public_portal(source,house))
 			return base_frontages[id] if base_frontages.has(id) else source.house_entrances(id)
 		return []
 var stats := {"pairs":0,"junctions":0,"regenerated":0,"cache_hits":0}
@@ -53,6 +54,7 @@ var _extras: Dictionary = {}
 var _signatures: Dictionary = {}
 var _bins: Dictionary = {}
 var _input: Array = []
+var _input_hash: int = 0
 var _ids: Array[String] = []
 var _frontage_input: Array=[]
 var _frontages: Dictionary={}
@@ -62,7 +64,7 @@ var _preview_frontages:Dictionary={}
 func planting_frontages(city:RefCounted,resolve_missing:bool=true)->Dictionary:
 	# Full values cover restore and external edits which reuse a revision.
 	# The transaction owns its copy; accepted plants never alter door geometry.
-	if _frontage_input==[city.houses,city.roads]:return _frontages.duplicate(true)
+	if _frontage_input==_frontage_context(city):return _frontages.duplicate(true)
 	var rows:Dictionary={}
 	if resolve_missing:
 		for house:Dictionary in city.houses:rows[str(house.id)]=city.house_entrances(str(house.id))
@@ -75,6 +77,7 @@ func copy_cache_from(source: RefCounted) -> void:
 	_geometry_cache = source._geometry_cache.duplicate()
 	_topology_cache = source._topology_cache.duplicate()
 	_input = source._input.duplicate()
+	_input_hash = source._input_hash
 	_extras = source._extras.duplicate()
 	_signatures = source._signatures.duplicate()
 	_bins = source._bins.duplicate()
@@ -95,11 +98,15 @@ func at(point: Vector2) -> String:
 		if entry.bounds.has_point(point) and Geometry2D.is_point_in_polygon(point,entry.polygon): return entry.id
 	return ""
 
+func _frontage_context(city:RefCounted)->Array:
+	var settings:Variant=city.get("creative_settings")
+	return [city.houses,city.roads,city.get("districts"),settings is Dictionary and settings.get("creation_policy")=="free"]
+
 func preview_frontages(city:RefCounted)->Dictionary:
-	var input:Array=[city.houses,city.roads]
+	var input:=_frontage_context(city)
 	if _frontage_input==input:return _frontages
 	if _preview_frontage_input!=input:
-		_preview_frontages=preload("res://scripts/world/city_creation_preview_frontages.gd").build(city,_frontage_input,_frontages)
+		_preview_frontages=preload("res://scripts/world/city_creation_preview_frontages.gd").build(city,input,_frontage_input,_frontages)
 		_preview_frontage_input=input.duplicate(true)
 	return _preview_frontages
 
@@ -158,9 +165,12 @@ func _prepare(city: RefCounted,only_id: String) -> void:
 	# The entrance cache is independent of derived extra street coverage.
 	var doors: Array = []
 	var frontages: Dictionary={}
+	var prepared_frontages: Dictionary = city.get_meta("prepared_frontages", {}) if city.has_meta("prepared_frontages") else {}
+	var has_prepared := not prepared_frontages.is_empty()
 	for house: Dictionary in city.houses:
-		var entries:Array[Dictionary]=city.house_entrances(str(house.id))
-		frontages[str(house.id)]=entries
+		var hid := str(house.id)
+		var entries: Array = prepared_frontages[hid] if (has_prepared and prepared_frontages.has(hid)) else city.house_entrances(hid)
+		frontages[hid]=entries
 		for entrance: Dictionary in entries:
 			var target: Vector2=entrance.clearance_at
 			doors.append(Rect2(target-Vector2.ONE*0.28,Vector2.ONE*0.56))
@@ -175,12 +185,14 @@ func _prepare(city: RefCounted,only_id: String) -> void:
 	input.append(water_input)
 	input.append(only_id)
 	if only_id.is_empty():
-		_frontage_input=[city.houses.duplicate(true),city.roads.duplicate(true)]
+		_frontage_input = _frontage_context(city) if has_prepared else _frontage_context(city).duplicate(true)
 		_frontages=frontages
-	if input==_input: return
+	var input_hash := hash(input)
+	if input_hash == _input_hash and not _extras.is_empty(): return
 	stats["doors_ms"]=float(Time.get_ticks_usec()-started)/1000.0
 	var graph_started:=Time.get_ticks_usec()
-	_input=input.duplicate(true)
+	_input_hash = input_hash
+	_input = [] if has_prepared else input.duplicate(true)
 	_extras.clear()
 	_signatures.clear()
 	_bins.clear()
@@ -260,6 +272,29 @@ func _prepare(city: RefCounted,only_id: String) -> void:
 	stats["fixed_topology_reused"]=reuse_fixed
 	stats["graph_ms"]=float(Time.get_ticks_usec()-graph_started)/1000.0
 	var build_started:=Time.get_ticks_usec()
+	var h_bins := {}
+	var h_bounds_arr: Array[Rect2] = []
+	h_bounds_arr.resize(houses.size())
+	for hi in range(houses.size()):
+		var hb := Frame.bounds(houses[hi])
+		h_bounds_arr[hi] = hb
+		for bk: Vector2i in _keys(hb):
+			var arr: Array = h_bins.get_or_add(bk, [])
+			arr.append(hi)
+	var d_bins := {}
+	for di in range(doors.size()):
+		for bk: Vector2i in _keys(doors[di]):
+			var arr: Array = d_bins.get_or_add(bk, [])
+			arr.append(di)
+	var w_bounds_arr: Array[Rect2] = []
+	var w_keys_arr: Array = []
+	for water: Dictionary in water_rows:
+		var wb := Rect2(Vector2(float(water.points[0][0]), float(water.points[0][1])), Vector2.ZERO)
+		for raw: Array in water.points: wb = wb.expand(Vector2(float(raw[0]), float(raw[1])))
+		w_bounds_arr.append(wb.grow(float(water.width) * 0.5))
+		w_keys_arr.append([water.id, water.points, water.width])
+	var build_jobs: Array = []
+	var resolved: Dictionary = {}
 	for id: String in _ids:
 		if not only_id.is_empty() and id!=only_id: continue
 		var points: Array[Vector2]=canonical[id]
@@ -277,21 +312,31 @@ func _prepare(city: RefCounted,only_id: String) -> void:
 		var local_waters: Array=[]
 		var foreign: Array[Dictionary]=[]
 		var regions: Array[Rect2]=[]
+		var seen_h := {}
+		var seen_d := {}
+		var seen_w := {}
 		for joint: Vector2 in junctions:
 			var region:=Rect2(joint-Vector2.ONE*2.5,Vector2.ONE*5.0)
 			regions.append(region)
-			for rect:Variant in houses:
-				if region.intersects(Frame.bounds(rect),true) and not local_houses.has(rect): local_houses.append(rect)
-			for rect: Rect2 in doors:
-				if region.intersects(rect,true) and not local_doors.has(rect): local_doors.append(rect)
-			for water: Dictionary in water_rows:
-				var water_bounds:=Rect2(Vector2(float(water.points[0][0]),float(water.points[0][1])),Vector2.ZERO)
-				for raw: Array in water.points: water_bounds=water_bounds.expand(Vector2(float(raw[0]),float(raw[1])))
-				var water_key: Array=[water.id,water.points,water.width]
-				if region.intersects(water_bounds.grow(float(water.width)*0.5),true) and not local_waters.has(water_key): local_waters.append(water_key)
-		# A dense curved junction may have many genuine width connectors in the
-		# same metres. Query each occupied region bin once, then test foreign
-		# components once. Retain the previous first-region/source-order ordering.
+			var h_cands: Array[int] = []
+			var d_cands: Array[int] = []
+			for bk: Vector2i in _keys(region):
+				for hi: int in h_bins.get(bk, []):
+					if not seen_h.has(hi) and region.intersects(h_bounds_arr[hi], true):
+						seen_h[hi] = true
+						h_cands.append(hi)
+				for di: int in d_bins.get(bk, []):
+					if not seen_d.has(di) and region.intersects(doors[di], true):
+						seen_d[di] = true
+						d_cands.append(di)
+			h_cands.sort()
+			d_cands.sort()
+			for hi: int in h_cands: local_houses.append(houses[hi])
+			for di: int in d_cands: local_doors.append(doors[di])
+			for wi in range(w_bounds_arr.size()):
+				if not seen_w.has(wi) and region.intersects(w_bounds_arr[wi], true):
+					seen_w[wi] = true
+					local_waters.append(w_keys_arr[wi])
 		var region_bins:= {}
 		for region: Rect2 in regions:
 			for bin_key: Vector2i in _keys(region.grow(0.075)): region_bins[bin_key]=true
@@ -313,14 +358,36 @@ func _prepare(city: RefCounted,only_id: String) -> void:
 		for segment: Dictionary in foreign: foreign_key.append([segment.id,segment.a,segment.b,segment.radius])
 		var key:=hash([points,roads[id].width,junctions,local_houses,local_doors,local_waters,foreign_key])
 		var cached: Dictionary=_cache.get(id,{})
-		var polygons: Array[PackedVector2Array]=[]
 		if cached.get("key",-1)==key:
+			var polygons: Array[PackedVector2Array]=[]
 			polygons.assign(cached.polygons)
+			resolved[id]=polygons
 			stats.cache_hits+=1
 		else:
-			polygons=_build(city,points,float(roads[id].width)*0.5,junctions,cores[id],local_houses,local_doors,foreign)
-			_cache[id]={"key":key,"polygons":polygons}
+			build_jobs.append({"id":id,"key":key,"points":points,"radius":float(roads[id].width)*0.5,"junctions":junctions,"core":cores[id],"houses":local_houses,"doors":local_doors,"foreign":foreign})
 			stats.regenerated+=1
+	if not build_jobs.is_empty():
+		if build_jobs.size() >= 2:
+			var built: Array = []
+			built.resize(build_jobs.size())
+			var jfn := func(ji: int) -> void:
+				var job: Dictionary = build_jobs[ji]
+				built[ji] = _build(city, job.points, float(job.radius), job.junctions, job.core, job.houses, job.doors, job.foreign)
+			var jgid := WorkerThreadPool.add_group_task(jfn, build_jobs.size(), 1, true, "RoadJunctionsBuild")
+			WorkerThreadPool.wait_for_group_task_completion(jgid)
+			for ji in range(build_jobs.size()):
+				var job: Dictionary = build_jobs[ji]
+				var polys: Array[PackedVector2Array] = built[ji]
+				_cache[str(job.id)] = {"key": job.key, "polygons": polys}
+				resolved[str(job.id)] = polys.duplicate()
+		else:
+			var job: Dictionary = build_jobs[0]
+			var polys: Array[PackedVector2Array] = _build(city, job.points, float(job.radius), job.junctions, job.core, job.houses, job.doors, job.foreign)
+			_cache[str(job.id)] = {"key": job.key, "polygons": polys}
+			resolved[str(job.id)] = polys.duplicate()
+	for id: String in _ids:
+		if not only_id.is_empty() and id!=only_id: continue
+		var polygons: Array[PackedVector2Array] = resolved[id]
 		for marker: Dictionary in roundabouts:
 			if marker.owner_id==id: polygons.append(Roundabouts.polygon(marker.center,marker.radius))
 		_extras[id]=polygons
@@ -370,13 +437,22 @@ func _build(city: RefCounted,points: Array[Vector2],radius: float,junctions: Arr
 	# retain their original contours; their fillet extension is deferred.
 	if junctions.is_empty() or core.size()!=1: return result
 	var blockers: Array[PackedVector2Array]=[]
-	for rect:Variant in houses+doors:
-		blockers.append(Frame.corners(rect))
+	var blocker_bounds: Array[Rect2]=[]
+	var all_rects: Array = houses + doors
+	var rect_bounds: Array[Rect2] = []
+	for rect:Variant in all_rects:
+		var poly := Frame.corners(rect)
+		blockers.append(poly)
+		var rb := Frame.bounds(rect)
+		blocker_bounds.append(rb)
+		rect_bounds.append(rb)
 	for segment: Dictionary in foreign:
 		var line: Array[Vector2]=[segment.a,segment.b]
 		# Offset arcs are inscribed with <1.6cm chord error. Reserve another 2cm
 		# beyond the requested 5cm gap, including at disconnected rounded caps.
-		for contour: PackedVector2Array in _stroke(line,float(segment.radius)+0.07): blockers.append(contour)
+		for contour: PackedVector2Array in _stroke(line,float(segment.radius)+0.07):
+			blockers.append(contour)
+			blocker_bounds.append(_bounds(contour))
 	var joint_bins:= {}
 	for joint_index in range(junctions.size()):
 		var joint: Vector2=junctions[joint_index]
@@ -418,6 +494,16 @@ func _build(city: RefCounted,points: Array[Vector2],radius: float,junctions: Arr
 		var unique: Array[float]=[]
 		for value: float in intervals:
 			if unique.is_empty() or value-unique[-1]>EPS: unique.append(value)
+		var seg_reach := Rect2(a, Vector2.ZERO).expand(b).grow(radius + EXTRA + 0.5)
+		var seg_rects: Array = []
+		for ri in range(all_rects.size()):
+			if seg_reach.intersects(rect_bounds[ri], true): seg_rects.append(all_rects[ri])
+		var seg_blockers: Array[PackedVector2Array] = []
+		var seg_bbounds: Array[Rect2] = []
+		for bi in range(blockers.size()):
+			if seg_reach.intersects(blocker_bounds[bi], true):
+				seg_blockers.append(blockers[bi])
+				seg_bbounds.append(blocker_bounds[bi])
 		for sample in range(1,unique.size()):
 			var start:=a+direction*unique[sample-1]
 			var finish:=a+direction*unique[sample]
@@ -426,8 +512,8 @@ func _build(city: RefCounted,points: Array[Vector2],radius: float,junctions: Arr
 				var n0:=offset_a.lerp(offset_b,unique[sample-1]/length)*side
 				var n1:=offset_a.lerp(offset_b,unique[sample]/length)*side
 				var amount_started:=Time.get_ticks_usec()
-				var extra_a:=_amount(city,start,n0.normalized(),radius*n0.length(),local_junctions,houses,doors,foreign)
-				var extra_b:=_amount(city,finish,n1.normalized(),radius*n1.length(),local_junctions,houses,doors,foreign)
+				var extra_a:=_amount_fast(city,start,n0.normalized(),radius*n0.length(),local_junctions,seg_rects,foreign)
+				var extra_b:=_amount_fast(city,finish,n1.normalized(),radius*n1.length(),local_junctions,seg_rects,foreign)
 				amount_usec+=Time.get_ticks_usec()-amount_started
 				if maxf(extra_a,extra_b)<0.002: continue
 				var clip_started:=Time.get_ticks_usec()
@@ -440,7 +526,7 @@ func _build(city: RefCounted,points: Array[Vector2],radius: float,junctions: Arr
 				var outer_b:=finish+n1.normalized()*(radius+extra_b)
 				var polygon:=PackedVector2Array([base_a,base_b,outer_b,outer_a])
 				if Geometry2D.is_polygon_clockwise(polygon): polygon.reverse()
-				result.append_array(_clip_patch(city,polygon,core,blockers))
+				result.append_array(_clip_patch_fast(city,polygon,core,seg_blockers,seg_bbounds))
 				clip_usec+=Time.get_ticks_usec()-clip_started
 	var caps_started:=Time.get_ticks_usec()
 	result.append_array(_corner_caps(city,points,radius,junctions,core,houses,doors,foreign,blockers))
@@ -453,6 +539,48 @@ func _build(city: RefCounted,points: Array[Vector2],radius: float,junctions: Arr
 	stats["merge_ms"]=float(Time.get_ticks_usec()-merge_started)/1000.0
 	stats["shape_ms"]=float(Time.get_ticks_usec()-shape_started)/1000.0
 	return merged
+
+func _clip_patch_fast(city:RefCounted,polygon:PackedVector2Array,core:Array,blockers:Array[PackedVector2Array],bbounds:Array[Rect2])->Array[PackedVector2Array]:
+	var result:Array[PackedVector2Array]=[]
+	var pieces: Array=[polygon]
+	for outline: PackedVector2Array in core:
+		if Geometry2D.is_polygon_clockwise(outline): continue
+		var next: Array=[]
+		for piece: PackedVector2Array in pieces: next.append_array(Geometry2D.clip_polygons(piece,outline))
+		pieces=next
+	for bi in range(blockers.size()):
+		if pieces.is_empty(): break
+		var bb: Rect2 = bbounds[bi]
+		var next: Array=[]
+		for piece: PackedVector2Array in pieces:
+			if _bounds(piece).intersects(bb,true): next.append_array(Geometry2D.clip_polygons(piece,blockers[bi]))
+			else: next.append(piece)
+		pieces=next
+	for piece: PackedVector2Array in pieces:
+		if Geometry2D.is_polygon_clockwise(piece): continue
+		var center:=Vector2.ZERO
+		for point: Vector2 in piece: center+=point
+		center/=float(piece.size())
+		var bound:=0.0
+		for point: Vector2 in piece: bound=maxf(bound,center.distance_to(point))
+		if float(city.water_clearance(center))<bound*1.005+0.015: continue
+		result.append(piece)
+	return result
+
+func _amount_fast(city: RefCounted,center: Vector2,normal: Vector2,radius: float,junctions: Array,all_rects: Array,foreign: Array[Dictionary]) -> float:
+	var distance:=INF
+	for joint: Vector2 in junctions: distance=minf(distance,center.distance_to(joint))
+	var extra:=EXTRA*pow(clampf(1.0-distance/REACH,0,1),2.0)
+	if extra<=0: return 0.0
+	var base:=center+normal*radius
+	for rect:Variant in all_rects:extra=minf(extra,Frame.distance(rect,base))
+	for segment: Dictionary in foreign:
+		var nearest:=Geometry2D.get_closest_point_to_segment(base,segment.a,segment.b)
+		extra=minf(extra,maxf(0,base.distance_to(nearest)-float(segment.radius)-0.07))
+	extra=minf(extra,maxf(0,float(city.water_clearance(base))-0.04))
+	var world: Rect2=city.WORLD_RECT
+	extra=minf(extra,maxf(0,minf(minf(base.x-world.position.x,world.end.x-base.x),minf(base.y-world.position.y,world.end.y-base.y))-0.02))
+	return maxf(0,extra)
 
 func _clip_patch(city:RefCounted,polygon:PackedVector2Array,core:Array,blockers:Array[PackedVector2Array])->Array[PackedVector2Array]:
 	var result:Array[PackedVector2Array]=[]

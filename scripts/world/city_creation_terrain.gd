@@ -30,6 +30,7 @@ var _previous_strokes: Array = []
 var _previous_protection: Array = []
 var _stroke_bins: Dictionary = {}
 var _protection_bins: Dictionary = {}
+var _protection_queries: Dictionary = {}
 const BIN_SIZE := 4.0
 const PAD_TRANSITION := 1.2
 var stats: Dictionary = {}
@@ -80,21 +81,38 @@ func prepare_raw(waters: Array,water_clearance: Callable,strokes: Array = []) ->
 	if next.is_empty(): next.resize(COLUMNS*ROWS)
 	if next_offsets.is_empty(): next_offsets.resize(COLUMNS*ROWS)
 	var changed: Dictionary = {}
+	var has_sculpt := not _stroke_bins.is_empty()
+	var is_state_water := water_clearance.get_method() == &"water_clearance"
+	var wd: RefCounted = null
+	if is_state_water and not waters.is_empty():
+		wd = preload("res://scripts/world/city_creation_water_distance.gd").new()
+		wd.prepare(waters)
 	for region: Rect2 in regions:
 		if not region.intersects(LAND_RECT,true): continue
 		var clipped := region.intersection(LAND_RECT)
 		var low := (clipped.position-LAND_RECT.position)/STEP
 		var high := (clipped.end-LAND_RECT.position)/STEP
 		for z in range(maxi(0,floori(low.y)),mini(ROWS-1,ceili(high.y))+1):
+			var az := LAND_RECT.position.y + float(z) * STEP
+			var rx := 3.0 + sin(az * 0.17) * 0.52
+			var row_off := z * COLUMNS
 			for x in range(maxi(0,floori(low.x)),mini(COLUMNS-1,ceili(high.x))+1):
-				var index := z*COLUMNS+x
+				var index := row_off + x
 				if changed.has(index): continue
 				changed[index] = true
-				var at := LAND_RECT.position+Vector2(x,z)*STEP
-				var clearance := float(water_clearance.call(at))
-				var delta := _sculpt_offset(at)*smoothstep(0.35,1.5,clearance)
-				var edge := minf(minf(at.x-BUILD_RECT.position.x,BUILD_RECT.end.x-at.x),minf(at.y-BUILD_RECT.position.y,BUILD_RECT.end.y-at.y))
-				delta *= smoothstep(0.0,0.75,edge)
+				var ax := LAND_RECT.position.x + float(x) * STEP
+				var at := Vector2(ax, az)
+				var clearance: float
+				if is_state_water:
+					var river := absf(ax - rx) - 2.3
+					clearance = river if wd == null else wd.distance(at, river)
+				else:
+					clearance = float(water_clearance.call(at))
+				var delta := 0.0
+				if has_sculpt:
+					delta = _sculpt_offset(at)*smoothstep(0.35,1.5,clearance)
+					var edge := minf(minf(ax-BUILD_RECT.position.x,BUILD_RECT.end.x-ax),minf(az-BUILD_RECT.position.y,BUILD_RECT.end.y-az))
+					delta *= smoothstep(0.0,0.75,edge)
 				next_offsets[index] = delta
 				next[index] = _vertex_height(at,clearance)+delta
 	if first_smooth>=0:
@@ -112,21 +130,40 @@ func prepare_raw(waters: Array,water_clearance: Callable,strokes: Array = []) ->
 	raw_generation += 1
 	return true
 
-func prepare(waters: Array,water_clearance: Callable,strokes: Array = [],protection: Array = []) -> bool:
+func prepare(waters: Array,water_clearance: Callable,strokes: Array = [],protection: Array = [],fast_protection_sig: int = 0) -> bool:
 	var started := Time.get_ticks_usec()
 	prepare_raw(waters,water_clearance,strokes)
-	var signature := hash([_raw_signature,protection])
+	var signature := hash([_raw_signature, fast_protection_sig]) if fast_protection_sig != 0 else hash([_raw_signature,protection])
 	if not vertices.is_empty() and signature==_water_signature:
 		stats["changed_vertices"] = 0
 		stats["changed_regions"] = []
 		return false
 	var regions: Array = [LAND_RECT] if vertices.is_empty() else _pending_raw_regions.duplicate()
 	if not vertices.is_empty(): regions.append_array(_changed_protection_bounds(protection))
-	_build_bins(strokes,protection)
+	if vertices.is_empty():
+		_build_bins(strokes,protection)
+		var prepared := preload("res://scripts/world/city_creation_cold_protection_grid.gd").prepare(self,water_clearance,_pad_influence,waters)
+		_publish_protection(prepared[0],prepared[1],protection,signature,regions,COLUMNS*ROWS,started)
+		return true
+	var dirty_bins: Dictionary = {}
+	if not vertices.is_empty():
+		for region: Rect2 in regions:
+			if not region.intersects(LAND_RECT,true): continue
+			var clipped := region.intersection(LAND_RECT)
+			var b_lo := (clipped.position/BIN_SIZE).floor()
+			var b_hi := (clipped.end/BIN_SIZE).floor()
+			for bz in range(int(b_lo.y),int(b_hi.y)+1):
+				for bx in range(int(b_lo.x),int(b_hi.x)+1): dirty_bins[Vector2i(bx,bz)] = true
+	_build_bins(strokes,protection,dirty_bins)
 	var next := vertices.duplicate()
 	var next_offsets := offsets.duplicate()
 	if next.is_empty(): next.resize(COLUMNS*ROWS)
 	if next_offsets.is_empty(): next_offsets.resize(COLUMNS*ROWS)
+	var is_state_water := water_clearance.get_method() == &"water_clearance"
+	var wd: RefCounted = null
+	if is_state_water and not waters.is_empty():
+		wd = preload("res://scripts/world/city_creation_water_distance.gd").new()
+		wd.prepare(waters)
 	var changed: Dictionary = {}
 	for region: Rect2 in regions:
 		if not region.intersects(LAND_RECT,true): continue
@@ -134,27 +171,41 @@ func prepare(waters: Array,water_clearance: Callable,strokes: Array = [],protect
 		var low := (clipped.position-LAND_RECT.position)/STEP
 		var high := (clipped.end-LAND_RECT.position)/STEP
 		for z in range(maxi(0,floori(low.y)),mini(ROWS-1,ceili(high.y))+1):
+			var az := LAND_RECT.position.y + float(z) * STEP
+			var rx := 3.0 + sin(az * 0.17) * 0.52
+			var row_off := z * COLUMNS
 			for x in range(maxi(0,floori(low.x)),mini(COLUMNS-1,ceili(high.x))+1):
-				var index := z*COLUMNS+x
+				var index := row_off + x
 				if changed.has(index): continue
 				changed[index] = true
-				var at := LAND_RECT.position+Vector2(x,z)*STEP
-				var height := _protected_height(at,raw_vertices[index])
+				var ax := LAND_RECT.position.x + float(x) * STEP
+				var at := Vector2(ax, az)
+				var raw: float = raw_vertices[index]
+				var height := _protected_height(at,raw)
 				# Activity pads level dry gathering space, but cannot fill the
 				# authored channel beneath a bridge or stepping-stone crossing.
-				var clearance:=float(water_clearance.call(at))
-				height=lerpf(minf(height,raw_vertices[index]),height,smoothstep(-0.05,0.35,clearance))
+				if height > raw:
+					var clearance: float
+					if is_state_water:
+						var river := absf(ax - rx) - 2.3
+						clearance = river if wd == null else wd.distance(at, river)
+					else:
+						clearance = float(water_clearance.call(at))
+					height = lerpf(raw, height, smoothstep(-0.05, 0.35, clearance))
 				next[index] = height
-				next_offsets[index] = raw_offsets[index]+height-raw_vertices[index]
+				next_offsets[index] = raw_offsets[index]+next[index]-raw
+	_publish_protection(next,next_offsets,protection,signature,regions,changed.size(),started)
+	return true
+
+func _publish_protection(next:PackedFloat32Array,next_offsets:PackedFloat32Array,protection:Array,signature:int,regions:Array,changed_count:int,started:int)->void:
 	vertices = next
 	offsets = next_offsets
 	_water_signature = signature
-	_previous_protection = protection.duplicate(true)
+	_previous_protection = protection.duplicate(false)
 	_pending_raw_regions.clear()
 	generation += 1
-	stats = {"generation":generation,"vertices":vertices.size(),"changed_vertices":changed.size(),"elapsed_ms":float(Time.get_ticks_usec()-started)/1000.0}
+	stats = {"generation":generation,"vertices":vertices.size(),"changed_vertices":changed_count,"elapsed_ms":float(Time.get_ticks_usec()-started)/1000.0}
 	stats["changed_regions"] = regions.duplicate()
-	return true
 
 func _changed_water_bounds(waters: Array) -> Array:
 	var before: Dictionary = {}
@@ -188,6 +239,20 @@ func gradient_at(at: Vector2) -> Vector2:
 func rockiness_at(at: Vector2) -> float:
 	# Tiny Glade terrain_derivative/000.comp's recovered metric thresholds.
 	return smoothstep(0.75,1.25,gradient_at(at).length())
+
+func is_region_gentle(bounds: Rect2) -> bool:
+	if vertices.is_empty():
+		return true
+	var lo := Vector2i(maxi(0, floori((bounds.position.x - LAND_RECT.position.x) / STEP) - 1), maxi(0, floori((bounds.position.y - LAND_RECT.position.y) / STEP) - 1))
+	var hi := Vector2i(mini(COLUMNS - 2, ceili((bounds.end.x - LAND_RECT.position.x) / STEP) + 1), mini(ROWS - 2, ceili((bounds.end.y - LAND_RECT.position.y) / STEP) + 1))
+	var limit := 0.50 * STEP
+	for z in range(lo.y, hi.y + 1):
+		var row := z * COLUMNS
+		for x in range(lo.x, hi.x + 1):
+			var h := vertices[row + x]
+			if absf(vertices[row + x + 1] - h) > limit or absf(vertices[row + COLUMNS + x] - h) > limit:
+				return false
+	return true
 
 func offset_at(at: Vector2) -> float:
 	return _sample(offsets,at)
@@ -247,9 +312,9 @@ func _changed_protection_bounds(protection: Array) -> Array:
 	for row: Dictionary in protection: after[row.id]=row
 	var result: Array = []
 	for id: String in before:
-		if not after.has(id) or before[id]!=after[id]: result.append(_protection_bounds(before[id]))
+		if not after.has(id) or (not is_same(before[id], after[id]) and before[id]!=after[id]): result.append(_protection_bounds(before[id]))
 	for id: String in after:
-		if not before.has(id) or before[id]!=after[id]: result.append(_protection_bounds(after[id]))
+		if not before.has(id) or (not is_same(before[id], after[id]) and before[id]!=after[id]): result.append(_protection_bounds(after[id]))
 	return result
 
 func _bin_rows(target: Dictionary,row: Dictionary,bounds: Rect2) -> void:
@@ -257,15 +322,41 @@ func _bin_rows(target: Dictionary,row: Dictionary,bounds: Rect2) -> void:
 	var high := (bounds.end/BIN_SIZE).floor()
 	for z in range(int(low.y),int(high.y)+1):
 		for x in range(int(low.x),int(high.x)+1):
-			var key:=Vector2i(x,z)
-			if not target.has(key): target[key]=[]
-			target[key].append(row)
+			var key := Vector2i(x, z)
+			var bucket: Array
+			if target.has(key):
+				bucket = target[key]
+			else:
+				bucket = []
+				target[key] = bucket
+			bucket.append(row)
 
-func _build_bins(strokes: Array,protection: Array) -> void:
+func _build_bins(strokes: Array,protection: Array,only_query_bins: Dictionary = {}) -> void:
 	_stroke_bins.clear()
 	_protection_bins.clear()
+	const Query = preload("res://scripts/world/city_creation_terrain_protection_query.gd")
 	for row: Dictionary in strokes: _bin_rows(_stroke_bins,row,_stroke_bounds(row))
-	for row: Dictionary in protection: _bin_rows(_protection_bins,row,_protection_bounds(row))
+	if only_query_bins.is_empty():
+		for row: Dictionary in protection: _bin_rows(_protection_bins,row,_protection_bounds(row))
+	else:
+		var dirty_rect := Rect2()
+		var first_dirty := true
+		for key: Vector2i in only_query_bins:
+			var r := Rect2(Vector2(key) * BIN_SIZE, Vector2.ONE * BIN_SIZE)
+			dirty_rect = r if first_dirty else dirty_rect.merge(r)
+			first_dirty = false
+		for row: Dictionary in protection:
+			var pb := _protection_bounds(row)
+			if pb.intersects(dirty_rect, true):
+				_bin_rows(_protection_bins,row,pb)
+	_protection_queries.clear()
+	if only_query_bins.is_empty():
+		for key: Vector2i in _protection_bins:
+			_protection_queries[key] = Query.new(_protection_bins[key])
+	else:
+		for key: Vector2i in only_query_bins:
+			if _protection_bins.has(key):
+				_protection_queries[key] = Query.new(_protection_bins[key])
 
 func _segment_distance(at: Vector2,a: Vector2,b: Vector2) -> float:
 	return at.distance_to(Geometry2D.get_closest_point_to_segment(at,a,b))
@@ -378,31 +469,8 @@ func _protection_weight(at: Vector2) -> float:
 
 func _protected_height(at: Vector2,raw: float) -> float:
 	var key:=Vector2i(floori(at.x/BIN_SIZE),floori(at.y/BIN_SIZE))
-	var rows: Array = _protection_bins.get(key,[])
-	var height := raw
-	# Blend activity and building targets continuously in separate tiers. A
-	# winning-priority switch between nearby capsules creates single-grid spikes.
-	for core: bool in [false,true]:
-		var weight := 0.0
-		var strength := 0.0
-		var target := 0.0
-		for row: Dictionary in rows:
-			if bool(row.get("cut_only",false)) or (float(row.get("priority",1.0))>=3.0)!=core: continue
-			var influence := _pad_influence(at,row)
-			weight += influence
-			target += float(row.get("target_y",BASE_HEIGHT))*influence
-			strength = maxf(strength,influence)
-		if weight>0.0: height=lerpf(height,target/weight,strength)
-	# Cuts can only remove ground and fade continuously; never raise a low
-	# endpoint into the adjacent high platform. No tread-sized targets enter
-	# the coarse field, so interpolation cannot turn stairs into terrain teeth.
-	var natural:=false
-	for row: Dictionary in rows:
-		if not bool(row.get("cut_only",false)): continue
-		if row.get("natural_cut",false):natural=true;continue
-		var influence := _pad_influence(at,row)
-		height=lerpf(height,minf(height,float(row.target_y)),influence)
-	return preload("res://scripts/world/city_creation_road_shoulder.gd").height(at,height,rows,_pad_influence) if natural else height
+	var query: RefCounted = _protection_queries.get(key)
+	return raw if query == null else query.height_fast(at.x, at.y, raw, BASE_HEIGHT)
 
 func _pad_influence(at: Vector2,row: Dictionary) -> float:
 	var distance: float

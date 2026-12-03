@@ -2,7 +2,7 @@ extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Edge=preload("res://scripts/visual/city_creation_path_edge.gd")
-const Before=preload("res://tests/fixtures/published_baselines/large_publish_20261108/before_path_edge.gd")
+const Before=preload("res://验证记录/PlayTest/large_publish_20261108/before_path_edge.gd")
 const Shore=preload("res://tools/fixtures/city_creation_shore_road_fixture.gd")
 const Banks=preload("res://tools/fixtures/city_creation_bridge_banks_fixture.gd")
 var checks:=0

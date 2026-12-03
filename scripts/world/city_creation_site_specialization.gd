@@ -5,7 +5,7 @@ const Towers=preload("res://scripts/world/city_creation_towers.gd")
 const Arcade=preload("res://scripts/world/city_creation_arcade_plan.gd")
 const Skybridge=preload("res://scripts/world/city_creation_skybridge_plan.gd")
 const Renaissance=preload("res://scripts/world/city_creation_renaissance_plan.gd")
-static func evaluate(city:RefCounted)->Dictionary:
+static func evaluate(city:RefCounted, members: Dictionary = {})->Dictionary:
 	var result:Dictionary={};var lookout_districts:Dictionary={};var arcades:Dictionary={}
 	var towers:Dictionary=Towers.derive(city.houses,city.roads);var rings:Array=city.Roundabouts.all(city.roads)
 	var tops:Dictionary={}
@@ -15,7 +15,7 @@ static func evaluate(city:RefCounted)->Dictionary:
 			if cell.kind=="room":top=maxf(top,float(house.get("base_y",0.))+(int(cell.level)+1)*1.7)
 		tops[str(house.id)]=top
 	for house:Dictionary in city.houses:
-		var id:=str(house.id);var at:=Vector2(house.origin[0],house.origin[1]);var did:=str(city.district_for_house(id).get("id",""))
+		var id:=str(house.id);var at:=Vector2(house.origin[0],house.origin[1]);var did: String = str(members[id]) if members.has(id) else str(city.district_for_house(id).get("id",""))
 		var ring:=false
 		for marker:Dictionary in rings:
 			if at.distance_to(marker.center)<=float(marker.radius)+3.:ring=true;break

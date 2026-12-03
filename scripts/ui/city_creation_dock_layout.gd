@@ -18,7 +18,9 @@ static func sync(dock:RefCounted)->void:
 		var button:Button=dock.demo.tool_buttons[index]
 		button.visible=index in order
 		button.caption=str(names.get(index,dock.demo.TOOL_NAMES[index]))
-		button.tooltip_text=button.caption+" · 原快捷键 "+str(index+1)
+		var slot := order.find(index)
+		button.key_label = str(slot + 1) if slot >= 0 else ""
+		button.tooltip_text = button.caption + (" · " + button.key_label if slot >= 0 else "")
 		if dock.demo.intuitive_guidance!=null:button.disabled=not dock.demo.intuitive_guidance.tool_available(index)
 		button.modulate.a=.28 if button.disabled else 1.
 		button.active=dock.demo.tool==index or (index==0 and dock.demo.tool in [1,3]) or (not free and index==5 and dock.demo.tool==6)

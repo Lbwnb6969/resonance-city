@@ -43,6 +43,7 @@ static func for_cell(house:Dictionary,cell:Dictionary,points:Array,width:float,r
 		return {"cell_id":str(cell.id),"axis":axis,"offset":(low+high)*.5,"half_width":(high-low)*.5,"center":origin,"road_id":road_id,"sides":[axis,-axis],"profile":"wide_lintel"}
 	return {}
 static func incompatible(house:Dictionary,roads:Array,derive:Callable)->bool:
+	if house.has("signature") or house.get("style","")=="round_tower" or house.get("architecture","")!="townhouse" or absf(float(house.get("base_y",0.)))>.05:return false
 	if not roads.any(func(r):return is_equal_approx(float(r.width),1.75)):return false
 	var records:Array=derive.call(house,roads)
 	for first:Dictionary in records:

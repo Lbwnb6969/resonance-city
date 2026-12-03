@@ -1,0 +1,6 @@
+0000000140def830  4889c8                   mov      rax, rcx
+0000000140def833  48c7411000000000         mov      qword ptr [rcx + 0x10], 0
+0000000140def83b  4c894118                 mov      qword ptr [rcx + 0x18], r8
+0000000140def83f  488911                   mov      qword ptr [rcx], rdx
+0000000140def842  4c894108                 mov      qword ptr [rcx + 8], r8
+0000000140def846  c3                       ret      

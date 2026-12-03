@@ -1,6 +1,6 @@
 extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
-const Renderer=preload("res://tests/fixtures/published_baselines/road_geometry_queries_20261106/profile_renderer.gd")
+const Renderer=preload("res://验证记录/PlayTest/road_geometry_queries_20261106/profile_renderer.gd")
 func _initialize()->void:run.call_deferred()
 func run()->void:
 	var out:=""

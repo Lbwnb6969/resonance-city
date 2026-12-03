@@ -29,7 +29,15 @@ func refresh()->void:
 	style.tooltip_text="点击轮换：田园微风 → 深流 → 毛毡夜曲。"
 	var plan:Dictionary=demo.music.get_meta("orchestration_plan",{})
 	if prefs.mode!="fixed":style.text=["田园微风","深流","毛毡夜曲"][maxi(0,STYLES.find(str(plan.get("style","pastoral_breeze"))))]
-	reason.text=str(plan.get("reason","等待第一座房屋"))+" · "+str(plan.get("waiting",""))
+	var wait_text:=str(plan.get("waiting","")).strip_edges()
+	var reason_text:=str(plan.get("reason",""))
+	var gm_node:Node=demo.music.get_node_or_null("GameMusicPlayer")
+	if gm_node!=null and bool(gm_node.active):
+		var tname:=str(gm_node.prepared.manifest.get("name","河湾伴奏")).get_basename().replace("背景分层候选","轻伴奏").replace("分层候选","伴奏").replace("候选","").strip_edges()
+		reason_text="正在轻奏 · 《%s》（L 城市总谱可切换 12 套伴奏）"%tname
+	elif reason_text.is_empty() or (reason_text=="静候第一座小屋" and not demo.state.houses.is_empty()):
+		reason_text="静候第一座小屋" if demo.state.houses.is_empty() else "已迎 %d 座屋舍 · 可在 L 城市总谱开启 12 套伴奏"%demo.state.houses.size()
+	reason.text=reason_text+(" · "+wait_text if not wait_text.is_empty() else "")
 	reason.tooltip_text="风格在乐句边界衔接；自动风格保留一个完整六段主题。"
 func _changed()->void:
 	var previous:=Plan.preferences(demo.state)

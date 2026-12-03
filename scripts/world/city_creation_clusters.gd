@@ -48,7 +48,12 @@ static func street_members(houses:Array,roads:Array,prepared:Dictionary={})->Dic
 	var result:Dictionary={}
 	for house:Dictionary in houses:
 		var ids:Array[String]=[]
-		for door:Dictionary in prepared.get(str(house.id),frontage.entrances(house,roads,houses) if prepared.is_empty() else []):
+		var doors:Array=prepared.get(str(house.id),[])
+		# Persisted choir memberships use the ordinary frontage rules shared with
+		# save validation. A public portico still participates in the Life graph.
+		if prepared.is_empty() or doors.any(func(door):return door.get("public_portico",false)):
+			doors=frontage.entrances(house,roads,houses)
+		for door:Dictionary in doors:
 			var id:=str(door.get("road_id",""))
 			if door.get("active",false) and not id.is_empty() and not id in ids:ids.append(id)
 			# A street running alongside a facade serves its ordinary doorway

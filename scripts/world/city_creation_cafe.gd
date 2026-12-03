@@ -2,6 +2,9 @@ extends RefCounted
 ## Foundation-style visit: bought bread, walk, occupy a real seat, then finish.
 const Layout := preload("res://scripts/world/city_creation_cafe_layout.gd")
 const TerrainVisits=preload("res://scripts/world/city_creation_cafe_terrain_visits.gd")
+const CityStages := preload("res://scripts/world/city_creation_city_stages.gd")
+const EconomyPause := preload("res://scripts/world/city_creation_economy_pause.gd")
+const TraditionRules := preload("res://scripts/world/city_creation_tradition_rules.gd")
 var terrain_resume:Dictionary={}
 var layout_api:RefCounted=Layout.create_context()
 const DURATION := 6.0
@@ -69,14 +72,50 @@ func sync() -> void:
 func _prepare_status_parameters(id:String)->void:
 	_status_parameters[id]={"revision":life.state.revision,"transit_revision":life.state._transit_corridor_revision,"time_scale":life.state.cafe_time_multiplier(id),"afterglow_extension":life.state.cafe_afterglow_extension(id)}
 
+func scale_and_vitality(id: String) -> Dictionary:
+	var scale_eff := 1.0
+	var vitality_mult := 1.0
+	var radius_mult := 1.0
+	var scale_tier := "cottage"
+	var capacity_bonus := 0
+	var scale_hint := ""
+	if life != null and life.state != null and life.state.CreationPolicy.is_free(life.state):
+		var sc := CityStages.evaluate_building_scale(life.state, id, life._network)
+		if not sc.is_empty():
+			scale_tier = str(sc.get("tier", "cottage"))
+			scale_eff = float(sc.get("efficiency", 1.0))
+			radius_mult = float(sc.get("service_radius_mult", 1.0))
+			scale_hint = str(sc.get("hint", ""))
+			var satisfied := bool(sc.get("access_satisfied", true))
+			if scale_tier == "manor":
+				capacity_bonus = 1 if satisfied else 0
+			elif scale_tier == "grand":
+				capacity_bonus = 2 if satisfied else 1
+	if life != null and life.state != null and life.social != null:
+		var idx: int = life.state._house_index(id)
+		if idx >= 0:
+			var orig: Array = life.state.houses[idx].origin
+			vitality_mult = life.social.building_vitality_multiplier(Vector2(float(orig[0]), float(orig[1])), life.time)
+	return {
+		"scale_tier": scale_tier,
+		"scale_efficiency": scale_eff,
+		"vitality_multiplier": vitality_mult,
+		"combined": maxf(0.5, scale_eff * vitality_mult),
+		"service_radius_mult": radius_mult,
+		"capacity_bonus": capacity_bonus,
+		"scale_hint": scale_hint,
+	}
+
 func status(id: String) -> Dictionary:
 	var ledger: Dictionary = life.state.cafe_progress.get(id, {})
 	# A revision with unchanged routes can skip sync(). Refresh once released,
 	# while a held edit continues to describe the already published generation.
 	if not life._budget_hold and not life.budget_sync_pending() and (int(_status_parameters.get(id,{}).get("revision",-1))!=life.state.revision or int(_status_parameters.get(id,{}).get("transit_revision",-1))!=life.state._transit_corridor_revision):_prepare_status_parameters(id)
 	var parameters:Dictionary=_status_parameters.get(id,{})
-	var time_scale:=float(parameters.get("time_scale",1.))
-	var result := {"phase":"closed","arrived":0,"invited":0,"elapsed":0.0,"duration":DURATION*time_scale,"groups":int(ledger.get("groups", 0)),"visits":int(ledger.get("visits", 0)),"afterglow_extension":float(parameters.get("afterglow_extension",30.)),"participants":[],"seated_count":0,"seated_seats":[]}
+	var boost := scale_and_vitality(id)
+	var time_scale := float(parameters.get("time_scale",1.)) / float(boost.combined)
+	var seats_count: int = layouts[id].seats.size() if layouts.has(id) and not layouts[id].is_empty() else 0
+	var result := {"phase":"closed","arrived":0,"invited":0,"elapsed":0.0,"duration":DURATION*time_scale,"groups":int(ledger.get("groups", 0)),"visits":int(ledger.get("visits", 0)),"afterglow_extension":float(parameters.get("afterglow_extension",30.)),"participants":[],"seated_count":0,"seated_seats":[],"scale_tier":str(boost.scale_tier),"scale_efficiency":float(boost.scale_efficiency),"vitality_multiplier":float(boost.vitality_multiplier),"speed_multiplier":float(boost.combined),"scale_capacity_bonus":int(boost.capacity_bonus),"effective_capacity":seats_count + int(boost.capacity_bonus),"scale_hint":str(boost.scale_hint)}
 	if not layouts.has(id): return result
 	if not life.connected_houses.has(id):
 		result.phase = "disconnected"
@@ -104,20 +143,29 @@ func view() -> Dictionary:
 	for id in layouts: result[id] = status(str(id))
 	return result
 
+var _resident_index: Dictionary = {}
+var _resident_index_count := -1
+
 func _resident(home: String) -> Dictionary:
-	for resident: Dictionary in life.residents:
-		if str(resident.home_id) == home: return resident
-	return {}
+	if _resident_index_count != life.residents.size() or not _resident_index.has(home):
+		_resident_index.clear()
+		for r: Dictionary in life.residents:
+			_resident_index[str(r.home_id)] = r
+		_resident_index_count = life.residents.size()
+	return _resident_index.get(home, {})
 
 func try_visit(resident: Dictionary, reached: String = "") -> bool:
-	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return false
+	if EconomyPause.paused(life.state):return false
 	if resident.has("cafe_visit") or resident.has("daily_snapshot") or not life._concert.is_empty() or not life.state.has_cafe_credit(str(resident.home_id)): return false
 	var selected := ""
 	var selected_seat := -1
 	var selected_route: Array[Vector3] = []
 	var best := INF
 	var pastoral:bool=not reached.is_empty() and life.state.shares_chord(str(resident.home_id),reached,"pastoral_triad")
-	for id in layouts:
+	var preferred_cafe: String = life.social.preferred_cafe_for(str(resident.home_id), life) if life.social != null else ""
+	var cafe_ids: Array = layouts.keys()
+	cafe_ids.sort()
+	for id in cafe_ids:
 		if layouts[id].is_empty() or not life.connected_houses.has(id): continue
 		if terrain_resume.get(id,{}).get("phase","")=="tea":continue
 		if pastoral and not life.state.chord_together([str(resident.home_id),reached,str(id)],"pastoral_triad"):continue
@@ -133,13 +181,19 @@ func try_visit(resident: Dictionary, reached: String = "") -> bool:
 		if route.is_empty(): continue
 		var length := 0.0
 		for index in range(1, route.size()): length += route[index - 1].distance_to(route[index])
-		if length >= best:continue
-		if length > life.state.service_radius(40. if preload("res://scripts/world/city_creation_tradition_rules.gd").has(life.state,"hearth_neighbors") else 32.) and not pastoral and not life.state.shares_chord(str(resident.home_id),str(id),"chrono_counterpoint") and not life.tram.direct(str(resident.home_id),str(id)):continue
-		best = length
+		var boost := scale_and_vitality(str(id))
+		var is_preferred := (not preferred_cafe.is_empty() and str(id) == preferred_cafe)
+		var score := length * (0.45 if is_preferred else 1.0)
+		if score >= best: continue
+		var max_reach: float = life.state.service_radius(40. if TraditionRules.has(life.state,"hearth_neighbors") else 32.) * float(boost.service_radius_mult) * (1.25 if is_preferred else 1.0)
+		if length > max_reach and not pastoral and not life.state.shares_chord(str(resident.home_id),str(id),"chrono_counterpoint") and not life.tram.direct(str(resident.home_id),str(id)): continue
+		best = score
 		selected = str(id)
 		selected_seat = seat
 		selected_route = route
 	if selected.is_empty(): return false
+	if life.social != null:
+		life.social.note_cafe_choice(str(resident.home_id), selected, life.time)
 	var stops: Array = resident.stops
 	var return_id := str(resident.destination_id)
 	if not reached.is_empty(): return_id = str(stops[(stops.find(reached) + 1) % stops.size()])
@@ -192,7 +246,7 @@ func street_attachment(point: Vector3, finish: String) -> Array[Vector3]:
 	return empty
 
 func tick(delta: float) -> void:
-	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return
+	if EconomyPause.paused(life.state):return
 	for id in groups.keys():
 		if TerrainVisits.paused(self,str(id)):continue
 		if not groups.has(id): continue
@@ -221,7 +275,9 @@ func tick(delta: float) -> void:
 			continue
 		if was_tea:
 			# Keep the existing normalized 0..6 saved progress; only real time changes.
-			group.elapsed = minf(DURATION, float(group.elapsed) + delta/life.state.cafe_time_multiplier(str(id)))
+			var boost := scale_and_vitality(str(id))
+			var eff_time_scale: float = life.state.cafe_time_multiplier(str(id)) / float(boost.combined)
+			group.elapsed = minf(DURATION, float(group.elapsed) + delta / eff_time_scale)
 			if float(group.elapsed) >= DURATION:
 				var homes: Array = group.participants.duplicate()
 				if life.state.complete_tea(str(id), homes):

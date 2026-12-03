@@ -30,7 +30,9 @@ func run()->void:
 	var record:=Span.start();var signature:String=game_packet().signature;var trace:Array=[];var end:=Time.get_ticks_msec()+18000
 	while Time.get_ticks_msec()<end:
 		await create_timer(.2).timeout;trace.append(game_packet())
-	check(game_packet().values.body>.95,"real enclosure slowly warms the body layer")
+	var warm:=game_packet()
+	var warmth_budget:=.65*float(warm.spatial_facts.enclosure)
+	check(warm.spatial_facts.enclosure>=.55 and warm.values.body>.35+warmth_budget*.90 and warm.values.body<=.35+warmth_budget+.00001,"real enclosure slowly warms the body within its local spatial budget")
 	check(game_packet().values.motion>.99 and game_packet().values.detail>.99,"explicit flow and craft expressions reach their bounded gains")
 	var monotonic:=true
 	for i in range(1,trace.size()):monotonic=monotonic and trace[i].position>=trace[i-1].position and trace[i].signature==signature

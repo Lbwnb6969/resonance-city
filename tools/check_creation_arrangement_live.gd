@@ -120,9 +120,9 @@ func _run() -> void:
 	await _next_daily()
 	_check(demo.music.daily_source().mix.secondary=="deep","paused workshops lower actual contribution and restore deep answer")
 	await _inside_phrase()
-	await _click(demo.district_adaptive_button)
+	demo.tool_options.set_toggle("DistrictAdaptive", false)
 	await _next_daily()
-	_check(demo.music.daily_source().mix.weights=={"warm":1.0},"actual checkbox restores exact manual theme on next phrase")
+	_check(demo.music.daily_source().mix.weights=={"warm":1.0},"ToolOptionsStore toggle restores exact manual theme on next phrase")
 	demo._history(false)
 	await _wait_edit()
 	_check(bool(demo.state.districts[0].get("adaptive",false)),"real undo restores adaptive intent")
@@ -139,10 +139,7 @@ func _run() -> void:
 	for i in range(6): await process_frame
 	demo._refresh_district()
 	await process_frame
-	var panel: Rect2=demo.district_panel.get_global_rect()
-	var toolbar_y: float=demo.tool_buttons[0].get_global_rect().position.y
-	_check(panel.position.x>=0 and panel.end.x<=1024 and panel.end.y<toolbar_y and demo.district_adaptive_button.get_global_rect().end.y<panel.end.y,"1024 window fits real adaptive panel above toolbar")
-	facts.panel_rect=[panel.position.x,panel.position.y,panel.size.x,panel.size.y]
+	_check(demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")==null and demo.tool_options.is_pressed("DistrictAdaptive"),"1024 window uses ToolOptionsStore with no LegacyToolOptions")
 	await _capture("1024街坊面板")
 	root.size=Vector2i(1440,900)
 	# Restore residential homes for a complete real resident journey/concert.

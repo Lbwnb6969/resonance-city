@@ -4,6 +4,8 @@ const BAKE_DURATION := 6.0
 const REST_DURATION := 4.0
 const SHIFT_BATCHES := 3
 const Frontage := preload("res://scripts/world/city_creation_frontage.gd")
+const CityStages := preload("res://scripts/world/city_creation_city_stages.gd")
+const EconomyPause := preload("res://scripts/world/city_creation_economy_pause.gd")
 var life: Node3D
 var workers: Array[Dictionary] = []
 
@@ -33,7 +35,7 @@ func sync() -> void:
 			if str(worker.resume_phase if worker.phase=="paused" else worker.phase)=="baking":worker.elapsed=0.;worker.batches=0
 			worker.grilling=recipe
 		_replan(worker)
-	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return
+	if EconomyPause.paused(life.state):return
 	var shops: Array = life._roles.keys()
 	shops.sort()
 	for shop: String in shops:
@@ -127,7 +129,7 @@ func _replan(worker: Dictionary) -> void:
 	worker.index = 0
 
 func tick(delta: float) -> void:
-	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return
+	if EconomyPause.paused(life.state):return
 	for worker: Dictionary in workers:
 		if not life.worker_lod.before(worker,delta,["walking","returning"]):continue
 		var phase := str(worker.phase)
@@ -145,18 +147,56 @@ func tick(delta: float) -> void:
 				_replan(worker)
 		life.worker_lod.after(worker,delta)
 
+func scale_and_vitality(shop: String) -> Dictionary:
+	var scale_eff := 1.0
+	var scale_hint := ""
+	var scale_tier := "cottage"
+	var batch_bonus := 0
+	var capacity_bonus := 0
+	if life != null and life.state != null and life.state.CreationPolicy.is_free(life.state):
+		var sc := CityStages.evaluate_building_scale(life.state, shop, life._network)
+		if not sc.is_empty():
+			scale_tier = str(sc.get("tier", "cottage"))
+			scale_eff = float(sc.get("efficiency", 1.0))
+			scale_hint = str(sc.get("hint", ""))
+			var satisfied := bool(sc.get("access_satisfied", true))
+			if scale_tier == "manor":
+				capacity_bonus = 6 if satisfied else 2
+				batch_bonus = 1 if satisfied else 0
+			elif scale_tier == "grand":
+				capacity_bonus = 12 if satisfied else 4
+				batch_bonus = 2 if satisfied else 0
+	var vitality_mult := 1.0
+	if life != null and life.state != null and life.social != null:
+		var shop_idx: int = life.state._house_index(shop)
+		if shop_idx >= 0:
+			var orig: Array = life.state.houses[shop_idx].origin
+			vitality_mult = life.social.building_vitality_multiplier(Vector2(float(orig[0]), float(orig[1])), life.time)
+	return {
+		"scale_tier": scale_tier,
+		"scale_efficiency": scale_eff,
+		"vitality_multiplier": vitality_mult,
+		"combined": maxf(0.5, scale_eff * vitality_mult),
+		"batch_bonus": batch_bonus,
+		"capacity_bonus": capacity_bonus,
+		"scale_hint": scale_hint,
+	}
+
 func _bake(worker: Dictionary, delta: float) -> void:
 	var shop := str(worker.bakery_id)
 	var bonus_remaining: float = life.state.afterglow_remaining(shop)
-	var site_speed: float = life.state.site_production_multiplier(shop)
+	var boost := scale_and_vitality(shop)
+	var site_speed: float = life.state.site_production_multiplier(shop) * float(boost.combined)
+	var extra_batch: int = int(boost.get("batch_bonus", 0))
 	var used := 0.0
 	# elapsed remains normalized base-6-second work in saves. Integrate across
 	# both afterglow expiry and batch boundaries without extending the bonus
 	# over an entire long simulation step or discarding completed work.
 	while used < delta and str(worker.phase) == "baking":
-		var batch: int = life.state.bakery_batch_size(shop)
+		var base_batch: int = life.state.bakery_batch_size(shop)
 		var supply: Dictionary = life.state.bakery_status(shop)
-		if not bool(supply.open) or int(supply.stock) + batch > int(supply.capacity): return
+		if not bool(supply.open) or int(supply.stock) + base_batch > int(supply.capacity): return
+		var batch: int = mini(base_batch + extra_batch, int(supply.capacity) - int(supply.stock))
 		var speed := site_speed * (1.25 if used < bonus_remaining else 1.0)
 		var period := delta - used
 		if used < bonus_remaining: period = minf(period, bonus_remaining - used)
@@ -205,9 +245,18 @@ func _walk(worker: Dictionary, delta: float) -> void:
 
 func status(id: String) -> Dictionary:
 	var result: Dictionary = life.state.bakery_status(id).duplicate(true)
-	result.economy_paused=preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state)
+	result.economy_paused=EconomyPause.paused(life.state)
+	var boost := scale_and_vitality(id)
 	result.afterglow_remaining = life.state.afterglow_remaining(id)
-	result.production_multiplier = life.state.production_multiplier(id)
+	result.scale_tier = str(boost.scale_tier)
+	result.scale_efficiency = float(boost.scale_efficiency)
+	result.vitality_multiplier = float(boost.vitality_multiplier)
+	result.scale_batch_bonus = int(boost.batch_bonus)
+	result.scale_capacity_bonus = int(boost.capacity_bonus)
+	result.effective_batch_size = int(result.batch_size) + int(boost.batch_bonus)
+	result.effective_capacity = int(result.capacity) + int(boost.capacity_bonus)
+	result.scale_hint = str(boost.scale_hint)
+	result.production_multiplier = life.state.production_multiplier(id) * float(boost.combined)
 	result.bonus = result.afterglow_remaining > 0.0
 	result.merge({"worker_phase":"unassigned","worker_home_id":"","worker_name":"","elapsed":0.0,"duration":BAKE_DURATION,"batches":0})
 	for worker: Dictionary in workers:

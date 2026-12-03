@@ -64,11 +64,28 @@ func run()->void:
 	life._sync();check(Supply.status(city,"h4").tier==2 and city.workshop_status("h2").delivered==1,"reconnection reuses the saved durable instrument")
 	city.set_workshop_open("h5",false);life._sync()
 	check(Supply.status(city,"h4").tempo_mult==1.,"closing a clock hub removes its real efficiency aura")
+	await verify_budget_undo(city,life)
 	life.free()
 	verify_free_quiet()
 	verify_rarity()
 	print("CIVIC_SUPPLY ",JSON.stringify({"ok":failures.is_empty(),"checks":checks,"failures":failures,"debut_events":events}))
 	quit(0 if failures.is_empty() else 1)
+func verify_budget_undo(city:RefCounted,life:Node3D)->void:
+	var published:Dictionary=city.get_meta("civic_geometry").duplicate(true)
+	var ledgers:Array=[city.bakery_supply.duplicate(true),city.workshop_supply.duplicate(true),city.harmony_journey.receipts.duplicate(true)]
+	life.set_budget_hold(true)
+	check(city.remove_road(str(city.roads.back().id)).ok and life.begin_budget_sync(),"road removal starts detached supply preparation")
+	var deadline:=Time.get_ticks_msec()+10000
+	while not life.poll_budget_sync(false) and Time.get_ticks_msec()<deadline:
+		await process_frame
+	var pending:RefCounted=life._budget_ready_network
+	check(pending!=null and not pending.prepared_civic.h4.ready and city.get_meta("civic_geometry")==published,"joined deletion leaves live supply geometry alone until commit")
+	if pending==null:return
+	check(city.undo().ok and not life.commit_budget_sync() and city.get_meta("civic_geometry")==published,"undo rejects the joined deletion before publishing any stale providers")
+	life.set_budget_hold(false)
+	life._sync();Supply.bind(life)
+	check(city.get_meta("civic_geometry").rows==published.rows and Supply.status(city,"h4").tier==2,"the restored street keeps its paid connection")
+	check([city.bakery_supply,city.workshop_supply,city.harmony_journey.receipts]==ledgers,"a rejected generation and undo never debit inventory or replay receipts")
 func verify_free_quiet()->void:
 	var city:=State.new();city.initialize_free()
 	check(city.add_house(Vector2(-25,-20)).ok and city.add_house(Vector2(-18,-20)).ok,"free quiet fixture creates ordinary homes")

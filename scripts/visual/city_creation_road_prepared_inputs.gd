@@ -1,15 +1,20 @@
 extends RefCounted
-## A bounded, one-road handoff from the fingerprint to the immediately following
-## compiler. Private worker Nodes own their own slot; published maps never share it.
+## A detached handoff from fingerprints to only the roads selected for build.
 static func key(renderer,road:Dictionary)->Array:
 	return [renderer.state.get_instance_id(),renderer.state.revision,hash(road)]
 static func take(renderer,road:Dictionary)->Dictionary:
-	var ready:Dictionary=renderer.get_meta("next_road_decoration",{})
-	if not ready.is_empty():renderer.remove_meta("next_road_decoration")
+	var reserved: Dictionary = renderer.get_meta("road_decoration_batch",{})
+	var ready:Dictionary=reserved.get(road.id,renderer.get_meta("next_road_decoration",{}))
 	if ready.get("key")==key(renderer,road):
-		renderer.rebuild_stats["road_decoration_handoffs"]=int(renderer.rebuild_stats.get("road_decoration_handoffs",0))+1
+		if renderer.has_method("_add_stat"): renderer._add_stat("road_decoration_handoffs", 1.0)
+		else: renderer.rebuild_stats["road_decoration_handoffs"]=int(renderer.rebuild_stats.get("road_decoration_handoffs",0))+1
 		return ready
 	return {"walk":renderer.promenade.prepare(renderer,road),"era":renderer.era_streets.prepare(renderer,road)}
+
+static func reserve(renderer, road: Dictionary) -> void:
+	var batch: Dictionary = renderer.get_meta("road_decoration_batch",{})
+	batch[road.id]=renderer.get_meta("next_road_decoration",{})
+	renderer.set_meta("road_decoration_batch",batch)
 static func fingerprint(renderer,road:Dictionary)->int:
 	var bounds := Rect2(Vector2(road.points[0][0],road.points[0][1]),Vector2.ZERO)
 	for point: Array in road.points: bounds=bounds.expand(Vector2(point[0],point[1]))

@@ -16,14 +16,15 @@ static func derive(city:RefCounted,report:Dictionary,water_distance:Callable)->A
 		if prototype not in BODIES or not Civic.eligible(city,house):continue
 		# Only the renaissance renderer installs PedimentedGuildhall.
 		if prototype=="guildhall" and city.house_era(house)!="renaissance":continue
+		var portal:=Civic.public_portal(city,house) if prototype=="guildhall" else {}
 		var obstacles:=Obstacles.for_source(geometry,house.id)
 		var courts:Array=[];var entries:Array=[];var rejected:Array=[];var sources:Array=[house.id]
 		for cell:Dictionary in house.cells:
 			if int(cell.level)==0 and cell.kind=="room":sources.append(cell.id)
 		for entry:Dictionary in city.house_entrances(house.id):
-			# These public fronts face local south. Side/rear doors do not prove the portico.
-			if entry.get("passage",false) or entry.side!=Vector2i.DOWN:continue
-			var normal:=Frame.normal(entry);var tangent:=Frame.direction(house,Vector2.RIGHT)*.9
+			if entry.get("passage",false) or entry.side!=portal.get("side",Vector2i.DOWN):continue
+			if prototype=="guildhall" and entry.cell_id!=portal.get("cell_id",""):continue
+			var normal:=Frame.normal(entry);var tangent:=Vector2(normal.y,-normal.x)*.9
 			var offset:=Access.approach_offset(house,entry,prototype)
 			if not is_finite(offset):
 				rejected.append({"cell_id":entry.cell_id,"reason":"column_obstruction"});continue
@@ -39,7 +40,8 @@ static func derive(city:RefCounted,report:Dictionary,water_distance:Callable)->A
 				if entry.active and entry.road_id!=road.id:continue
 				for i in range(1,road.points.size()):
 					var a:=Vector2(road.points[i-1][0],road.points[i-1][1]);var b:=Vector2(road.points[i][0],road.points[i][1])
-					var at:=Geometry2D.get_closest_point_to_segment(entry.at+shift,a,b)
+					var target:Vector2=entry.wall_at+normal*(START+.04) if prototype=="guildhall" else entry.at+shift
+					var at:=Geometry2D.get_closest_point_to_segment(target,a,b)
 					if at.distance_to(entry.at)>=.82 or not Frame.contains(box,at):continue
 					var access:=Access.assess(city,house,entry,at,road,prototype)
 					var row:={"cell_id":entry.cell_id,"road_id":road.id,"street_at":at,"column_offset":offset,"height_access":access}

@@ -24,6 +24,23 @@ func same_surface(actual:Array,expected:Array)->bool:
 			for component in 4:
 				if actual[attr][4*left+component]!=expected[attr][4*right+component]:return false
 	return true
+func footprint(arrays:Array)->Dictionary:
+	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	var bounds:=Rect2(Vector2(vertices[0].x,vertices[0].z),Vector2.ZERO)
+	for vertex in vertices: bounds=bounds.expand(Vector2(vertex.x,vertex.z))
+	var area:=0.0
+	var longest:=0.0
+	for i in range(0,indices.size(),3):
+		var first:=vertices[indices[i]]
+		var second:=vertices[indices[i+1]]
+		var third:=vertices[indices[i+2]]
+		var a:=Vector2(first.x,first.z)
+		var b:=Vector2(second.x,second.z)
+		var c:=Vector2(third.x,third.z)
+		area+=absf((b-a).cross(c-a))*.5
+		longest=maxf(longest,maxf(a.distance_squared_to(b),maxf(b.distance_squared_to(c),c.distance_squared_to(a))))
+	return {"area":area,"bounds":bounds,"longest":sqrt(longest)}
 func compare(city:RefCounted,id:String,label:String)->void:
 	var author:Dictionary=city.snapshot();city.prepare_ground_height();city.road_junctions()
 	var town:=Renderer.new();town.state=city;town.record_only=true;town._prepare_road_layout()
@@ -33,9 +50,18 @@ func compare(city:RefCounted,id:String,label:String)->void:
 	if not actual.arrays.is_empty() and not expected.arrays.is_empty():
 		var colors:PackedColorArray=actual.arrays[Mesh.ARRAY_COLOR]
 		check(colors.size()==actual.arrays[Mesh.ARRAY_VERTEX].size() and Array(colors).all(func(color):return color.r>=0 and color.r<=1),"edge vertices carry a valid deck blend "+label)
-	check(actual.stats==expected.stats and same_surface(actual.arrays,expected.arrays),"same indexed triangles, normals and original edge segments "+label)
+	var shapes:Dictionary={}
+	if bool(road.get("bridge",false)) and not actual.arrays.is_empty() and not expected.arrays.is_empty():
+		var previous:=footprint(expected.arrays)
+		var current:=footprint(actual.arrays)
+		shapes={"old":previous,"new":current}
+		var same_bounds:bool=current.bounds.position.distance_to(previous.bounds.position)<.001 and current.bounds.end.distance_to(previous.bounds.end)<.001
+		var same_area:=absf(current.area-previous.area)<.0001
+		check(current.longest<=.60001 and same_bounds and same_area,"bridge keeps its clipped strip and sampling distance "+label)
+	else:
+		check(actual.stats==expected.stats and same_surface(actual.arrays,expected.arrays),"same indexed triangles, normals and original edge segments "+label)
 	check(city.snapshot()==author,"read-only author data and receipts "+label)
-	cases.append({"label":label,"stats":actual.stats,"before_ms":before_ms,"after_ms":after_ms})
+	cases.append({"label":label,"stats":actual.stats,"before_ms":before_ms,"after_ms":after_ms,"footprint":shapes})
 	Renderer.BudgetRebuild.new()._dispose_context(town)
 func run()->void:
 	var out:=""

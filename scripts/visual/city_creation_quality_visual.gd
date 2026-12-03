@@ -186,10 +186,13 @@ func _canopy(renderer,root: Node3D,house: Dictionary,features: Array[String])->v
 		if cell.kind!="terrace":continue
 		var frame:=Node3D.new();root.add_child(frame);frame.position=Frame.world3(house,renderer._cell_position(house,cell)+Vector3(0,int(cell.level)*1.7+.18,0));frame.rotation.y=Frame.yaw(house)
 		var at:=Vector3.ZERO
-		var wood: Material=renderer._material(Color("a8845f"));var cream: Material=renderer._material(Color("eadbb4"))
+		var wood: Material=renderer._material(Color("a8845f"))
 		for x: float in [-.68,.68]:
 			for z: float in [-.65,.65]:renderer._cylinder(frame,.025,.025,1.35,at+Vector3(x,.675,z),wood,6)
-		renderer._box(frame,Vector3(1.5,.055,1.45),at+Vector3(0,1.36,0),cream)
+		var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		preload("res://scripts/visual/city_creation_linen_canopy_craft.gd")._catenary_strip(st,-.74,.74,-.72,.72,1.38,.075,Color("eadbb4"),2,6)
+		st.generate_normals();var sail:=MeshInstance3D.new();sail.name="QualityCanopyLinen";sail.mesh=st.commit()
+		sail.material_override=preload("res://scripts/visual/city_creation_linen_canopy_craft.gd").cloth_material();sail.extra_cull_margin=.05;frame.add_child(sail)
 		features.append("sunshine_terrace_canopy");break
 
 func _vane(renderer,root: Node3D,house: Dictionary)->void:

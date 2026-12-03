@@ -34,11 +34,15 @@ func prepare(renderer) -> Dictionary:
 	var geometry_signature := hash([geometry,renderer.state.roads,renderer.state.waters,market,preload("res://scripts/world/city_creation_tradition_rules.gd").has(renderer.state,"garden_salons")])
 	if renderer.state.houses.any(func(h):return h.get("architecture","")=="cantilever_tea_deck"):geometry_signature=hash([geometry_signature,preload("res://scripts/world/city_creation_tea_deck_plan.gd").all(renderer.state)])
 	if Surface.enabled(renderer.state):geometry_signature=hash([geometry_signature,Surface.stamp(renderer.state)])
+	var local_cafes: Dictionary = renderer.get_meta("local_cafes", {})
 	for house: Dictionary in renderer.state.houses:
 		if str(house.get("role",""))!="garden_cafe" and not market.has(str(house.id)): continue
 		var id := str(house.id)
 		live[id]=true
 		if placement_inputs.get(id,-1)==geometry_signature: continue
+		if local_cafes.has(id) and not market.has(id):
+			placement_inputs[id]=geometry_signature
+			continue
 		var plan: Dictionary = layout_api.layout(renderer.state,id)
 		var extras := _extras(renderer.state,plan,id)
 		var extra_y:Dictionary=Surface.decorate(renderer.state,extras,float(plan.get("base_y",0.)))

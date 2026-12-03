@@ -1,7 +1,7 @@
 extends SceneTree
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Fixture=preload("res://tools/fixtures/city_creation_shore_road_fixture.gd")
-const OldBed=preload("res://tests/fixtures/published_baselines/road_install_stages_20261106/reference/shore_road_bed.gd")
+const OldBed=preload("res://验证记录/PlayTest/road_install_stages_20261106/reference/shore_road_bed.gd")
 var checks:=0
 var failures:Array=[]
 func _initialize()->void:run.call_deferred()

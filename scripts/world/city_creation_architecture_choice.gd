@@ -45,11 +45,13 @@ static func set_choice(city, id: String, key: String) -> Dictionary:
 	if index<0:return city._fail("房屋不存在")
 	if key!="" and key not in choices(city,city.houses[index]):return city._fail("此房形未具备该风貌的空间")
 	if city.houses[index].get("architecture","")==key and not (key=="stepped_guildhouse" and city.houses[index].get("style","") in ["timber","round_tower"]):return {"ok":true,"no_op":true}
-	var before: Dictionary=city.snapshot()
-	if key=="":city.houses[index].erase("architecture")
+	var before: Dictionary=city.CommandHistory.capture_before(city)
+	var updated: Dictionary=city.houses[index].duplicate(true)
+	if key=="":updated.erase("architecture")
 	else:
-		city.houses[index].architecture=key
-		if key in NEO+RENAISSANCE+ANCIENT.IDS+PASTORAL_EXTRAS and city.houses[index].get("style","") in ["timber","round_tower"]:city.houses[index].erase("style")
+		updated.architecture=key
+		if key in NEO+RENAISSANCE+ANCIENT.IDS+PASTORAL_EXTRAS and updated.get("style","") in ["timber","round_tower"]:updated.erase("style")
+	city.houses[index]=updated
 	if not preload("res://scripts/world/city_creation_wide_passage.gd").preserve(city,before,index):return city._fail("此原型尚未适配宽穿堂，请先移走宽路")
 	city._commit(before,"更换建筑原型")
 	return {"ok":true,"message":"已换为"+label(key)}

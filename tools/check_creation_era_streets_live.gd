@@ -40,6 +40,9 @@ var _street_id:String
 func _run()->void:
 	for arg:String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out-dir="):OUT=arg.trim_prefix("--out-dir=")
+	if not "--isolated-session" in OS.get_cmdline_user_args():
+		quit(2)
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var personal:=FileAccess.get_file_as_bytes(State.DEFAULT_PATH) if FileAccess.file_exists(State.DEFAULT_PATH) else PackedByteArray()
 	root.size=Vector2i(1440,900);Engine.max_fps=180;DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -47,6 +50,11 @@ func _run()->void:
 	for level in [1,2]:
 		if not city.houses[3].cells.any(func(cell:Dictionary)->bool:return int(cell.level)==level):
 			_check(city.add_cell("h4",0,0,level).ok,"grow an actual renaissance lantern dome with public building API")
+	# Avenue and tram use their own surfaces. Publish a narrow path too so
+	# the soft-edge material is exercised by real scene geometry.
+	var path_points: Array[Vector2] = [Vector2(25,26),Vector2(33,26)]
+	var path: Dictionary = city.add_road(path_points,"path","none")
+	_check(path.ok,"add a real soft-edged path to the fixture")
 	demo=Scene.instantiate();demo.persistence=false;demo.collection_directory=OUT+"/临时作品库";root.add_child(demo);demo.life.set_process(false)
 	var restored:Dictionary=demo.state.restore(JSON.parse_string(JSON.stringify(city.snapshot(),"",true,true)))
 	_check(restored.ok,"authored four-era street and modern bridge restore with existing schema sixteen")
@@ -55,8 +63,14 @@ func _run()->void:
 	demo.ui_layer.visible=false;demo.focus=Vector3(25,.1,15);demo.zoom=23;demo.yaw=.25;demo.pitch=.85;demo._update_camera();demo.town.clear_preview()
 	var field:RefCounted=demo.town.era_road_field;var texture:Texture2DArray=field.texture
 	var bound:=texture.get_layers()==100
-	for material:ShaderMaterial in [demo.town._shared_road_material(),demo.town.promenade.road_material(),demo.town.path_edge.material]:bound=bound and material.get_shader_parameter("era_road_field")==texture and material.get_shader_parameter("era_road_enabled")==true
-	_check(bound,"all three production street shaders bind the same actual hundred-layer GPU era texture")
+	for material:ShaderMaterial in [demo.town._shared_road_material(),demo.town.promenade.road_material()]:
+		bound=bound and material!=null and material.get_shader_parameter("era_road_field")==texture and material.get_shader_parameter("era_road_enabled")==true
+	_check(bound,"the two era-tinted paving shaders share the actual hundred-layer GPU era texture")
+	var path_root: Node3D = demo.town.road_roots.get(path.get("road_id",""))
+	var edge := path_root.get_node_or_null("SoftRoadEdge") as MeshInstance3D if path_root!=null else null
+	var edge_material := edge.material_override as ShaderMaterial if edge!=null else null
+	_check(edge_material!=null and edge_material.get_shader_parameter("water_field")==demo.town.water_field.texture,
+		"the real soft path shoulder uses the published wet-bank field")
 	var street:Node3D=demo.town.road_roots[fixture.street.road_id];var details:Node3D=street.get_node("EraStreetDetails");var records:Dictionary=details.get_meta("records")
 	_check(records.gateways.size()==3 and records.notes.size()==4 and records.water.size()==2 and details.get_child_count()>=4,"production geometry contains three full-width gateways four note lights and two real landscape water basins")
 	_check(records.gardens.size()==6,"three actual era transitions have two ground shrubs and warm stone markers each")

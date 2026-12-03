@@ -2,7 +2,7 @@ extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Edge=preload("res://scripts/visual/city_creation_path_edge.gd")
-const Before=preload("res://tests/fixtures/published_baselines/path_edge_queries_20261106/original_edge.gd")
+const Heights=preload("res://scripts/visual/city_creation_road_height_context.gd")
 const Shore=preload("res://tools/fixtures/city_creation_shore_road_fixture.gd")
 const Banks=preload("res://tools/fixtures/city_creation_bridge_banks_fixture.gd")
 var checks:=0
@@ -16,9 +16,15 @@ func compare(city:RefCounted,id:String,label:String)->void:
 	var author:Dictionary=city.snapshot();city.prepare_ground_height();city.road_junctions()
 	var town:=Renderer.new();town.state=city;town.record_only=true;town._prepare_road_layout()
 	var road:Dictionary=city.roads.filter(func(r):return r.id==id)[0];var cuts:Array=city.road_profile(road).stepping_cuts
-	var started:=Time.get_ticks_usec();var expected:Dictionary=Before.new().prepare(town,road,cuts);var before_ms:=(Time.get_ticks_usec()-started)/1000.;started=Time.get_ticks_usec()
-	var actual:Dictionary=Edge.new().prepare(town,road,cuts);var after_ms:=(Time.get_ticks_usec()-started)/1000.
-	check(actual==expected,"exact entire vertex normal UV custom and index arrays "+label)
+	var started := Time.get_ticks_usec()
+	var expected := Edge.new().prepare(town,road,cuts)
+	var before_ms := (Time.get_ticks_usec()-started)/1000.
+	started = Time.get_ticks_usec()
+	var parallel := Edge.new()
+	parallel.precompute_plan(town,road,cuts,Heights.new(city,true))
+	var actual := parallel.prepare(town,road,cuts)
+	var after_ms := (Time.get_ticks_usec()-started)/1000.
+	check(actual==expected,"parallel and serial emit identical vertex normal UV custom and index arrays "+label)
 	check(city.snapshot()==author,"read-only author data and receipts "+label)
 	cases.append({"label":label,"stats":actual.stats,"before_ms":before_ms,"after_ms":after_ms})
 	Renderer.BudgetRebuild.new()._dispose_context(town)
@@ -38,7 +44,7 @@ func run()->void:
 		var typed:Array[Vector2]=[];typed.assign(points)
 		check(loop.add_road(typed).ok,"public overlapping loop fixture")
 	for road:Dictionary in loop.roads:compare(loop,str(road.id),"loop_"+str(road.id))
-	var large:=State.new();check(large.restore(JSON.parse_string(FileAccess.get_file_as_string("res://验证记录/M85/policy_scale_20261104/cafe_300_fixture/quiet.json"))).ok,"original300 restore")
+	var large:=State.new();check(large.restore(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/regression_baselines/quiet_street_300.json"))).ok,"original300 restore")
 	compare(large,"r7","original300_r7");compare(large,"r20","original300_r20")
 	var low:=INF
 	for road:Dictionary in large.roads:

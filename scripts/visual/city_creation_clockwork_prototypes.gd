@@ -65,7 +65,21 @@ static func _clock(r,node:Node3D,feature:bool,slate:Material,copper:Material,sto
 	r._cylinder(node,.59,.59,1.14,Vector3(0,.63,0),stone,8).name="OctagonalClockDrum"
 	r._cylinder(node,.66,.66,.10,Vector3(0,1.22,0),copper,8)
 	r._cylinder(node,.65,.06,.53,Vector3(0,1.52,0),copper,8).name="CopperClockSpire"
+	r._cylinder(node,.084,.063,.056,Vector3(0,1.793,0),copper,8).name="ClockSpireFinialSocket"
+	var seam:Material=Parts.metal(r,Color("bb9b66"))
+	r._cylinder(node,.661,.661,.025,Vector3(0,1.202,0),seam,8).name="CopperCorniceBand"
+	for i in range(8):
+		var angle:=TAU*float(i)/8.
+		var radial:=Vector3(sin(angle),0,cos(angle))
+		Parts.beam(r,node,radial*.643+Vector3.UP*1.273,radial*.074+Vector3.UP*1.773,.024,seam)
 	r._cylinder(node,.035,.035,.20,Vector3(0,1.86,0),iron,8)
+	var arrow:MeshInstance3D=r._box(node,Vector3(.37,.022,.028),Vector3(0,1.925,0),copper)
+	arrow.name="ClockSpireVane"
+	var tip:=PackedVector2Array([Vector2(.22,1.925),Vector2(.12,1.977),Vector2(.12,1.873)])
+	var faces:=preload("res://scripts/visual/city_creation_architecture.gd")._extrude(tip,.028)
+	var head:MeshInstance3D=r._triangles(node,faces,Color.WHITE)
+	head.name="ClockVaneArrowhead";head.material_override=copper
+	r._box(node,Vector3(.058,.075,.030),Vector3(-.147,1.925,0),copper).name="ClockVaneTail"
 	for angle:float in [0.,PI*.5,PI,PI*1.5]:Parts.dial(r,node,angle,stone,iron,copper)
 static func _vault(r,node:Node3D,data:Dictionary,copper:Material,iron:Material)->void:
 	var glass:Material=r.conservatory.ensure_roof_material(true)
@@ -74,6 +88,15 @@ static func _vault(r,node:Node3D,data:Dictionary,copper:Material,iron:Material)-
 		var p:=Vector2(cos(a)*.86,.22+sin(a)*.82);var q:=Vector2(cos(b)*.86,.22+sin(b)*.82)
 		Parts.quad(r,node,Vector3(p.x,p.y,-.9),Vector3(p.x,p.y,.9),Vector3(q.x,q.y,.9),Vector3(q.x,q.y,-.9),glass,"BarrelGlazing")
 	for z:float in [-.88,0.,.88]:Parts.arch(r,node,z,.22,.88,.84,iron)
+	for index:int in [3,7,11]:
+		var angle:=PI*float(index)/14.
+		var at:=Vector3(cos(angle)*.867,.22+sin(angle)*.827,0)
+		var purlin:MeshInstance3D=r._box(node,Vector3(.033,.026,1.8),at,iron)
+		purlin.rotation.z=atan2(sin(angle),cos(angle))-PI*.5
+		purlin.name="ConservatoryPurlin"
+	for x:float in [-.86,.86]:
+		for z:float in [-.88,0.,.88]:
+			r._box(node,Vector3(.064,.060,.071),Vector3(x,.235,z),copper).name="ConservatoryRibShoe"
 	for x:float in [-.88,.88]:
 		Parts.beam(r,node,Vector3(x,.10,-.9),Vector3(x,.10,.9),.075,copper)
 		Parts.beam(r,node,Vector3(x,.10,-.9),Vector3(x,.24,-.9),.065,iron)
@@ -82,10 +105,35 @@ static func _vault(r,node:Node3D,data:Dictionary,copper:Material,iron:Material)-
 			for i in range(14):
 				var a:float=PI*float(i)/14.;var b:float=PI*float(i+1)/14.
 				Parts.face(r,node,[Vector3(0,.22,z),Vector3(cos(a)*.86,.22+sin(a)*.82,z),Vector3(cos(b)*.86,.22+sin(b)*.82,z)],glass,"ConservatoryEndGlass")
+	_plant_trays(r,node)
+
+static func _plant_trays(r,node:Node3D)->void:
+	var clay:Material=Parts.material(r,Color("a46d51"),Parts.Wall.Kind.TERRACOTTA)
+	var rim:Material=Parts.material(r,Color("bf8664"),Parts.Wall.Kind.TERRACOTTA)
+	var leaves:=[Color("465c3c"),Color("65804d"),Color("8b995a")]
+	var crowns:Array=[]
+	for _tone in leaves.size():
+		var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES);crowns.append(surface)
+	var mesh:=SphereMesh.new()
+	mesh.radius=1.;mesh.height=2.;mesh.radial_segments=7;mesh.rings=3
 	for x:float in [-.60,.60]:
 		for z:float in [-.55,.55]:
-			r._cylinder(node,.11,.15,.20,Vector3(x,.18,z),copper,8)
-			Parts.Wall.apply(r._crown(node,Vector3(x,.39,z),Vector3(.18,.28,.18),Color("6b8855")),Parts.Wall.Kind.PLASTER)
+			var at:=Vector3(x,0,z)
+			r._cylinder(node,.096,.133,.158,at+Vector3.UP*.155,clay,8)
+			r._cylinder(node,.140,.141,.028,at+Vector3.UP*.227,rim,8).name="ConservatoryPlanterLip"
+			var rotate:=.4 if x*z>0. else 1.4
+			for i in range(7):
+				var theta:=rotate+TAU*float(i)/7.
+				var spread:=.074+.023*float(i%2)
+				var center:=at+Vector3(cos(theta)*spread,.32+.035*float(i%3),sin(theta)*spread)
+				var basis:=Basis(Vector3.UP,-theta)*Basis(Vector3.FORWARD,-.52)
+				var crown:SurfaceTool=crowns[i%3]
+				crown.append_from(mesh,0,Transform3D(basis.scaled_local(Vector3(.052,.13,.046)),center))
+	for index in crowns.size():
+		var plant:=MeshInstance3D.new();plant.name="ConservatoryLeafClusters"
+		plant.mesh=crowns[index].commit()
+		plant.material_override=Parts.material(r,leaves[index],Parts.Wall.Kind.PLASTER)
+		node.add_child(plant)
 static func _guild(r,node:Node3D,house:Dictionary,data:Dictionary,slate:Material,stone:Material,copper:Material)->void:
 	Parts.quad(r,node,Vector3(-.9,.12,-.9),Vector3(-.9,.12,.9),Vector3(0,.68,.9),Vector3(0,.68,-.9),slate,"GuildGableLeft")
 	Parts.quad(r,node,Vector3(0,.68,-.9),Vector3(0,.68,.9),Vector3(.9,.12,.9),Vector3(.9,.12,-.9),slate,"GuildGableRight")

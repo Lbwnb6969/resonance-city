@@ -14,7 +14,7 @@ func run()->void:
 			var expected:Dictionary=prior.houses[0].duplicate(true);expected.architecture_variant={"version":1,"prototype":Variants.PROTOTYPE,"windows":id,"seed":city.houses[0].architecture_variant.seed}
 			check(city.houses[0]==expected and city.house_entrances("h1")==entries,"only authored detail field changes; seed, rooms, old colors and entries remain")
 			var rev:int=city.revision;check(city.set_house_architecture_variant("h1",id).no_op and city.revision==rev,"repeat choice is a true no-op")
-			var saved:Dictionary=city.snapshot();var reader:=Fixture.State.new();check(saved.schema==25 and reader.restore(JSON.parse_string(JSON.stringify(saved,"",true,true))).ok and reader.snapshot()==saved,"schema25 full JSON canonical roundtrip")
+			var saved:Dictionary=city.snapshot();var reader:=Fixture.State.new();check(saved.schema==maxi(int(prior.schema),Variants.SCHEMA) and reader.restore(JSON.parse_string(JSON.stringify(saved,"",true,true))).ok and reader.snapshot()==saved,"window recipe canonical roundtrip retains the existing newer schema")
 			var built:=build(city);var marked:=0;var clear:=true;var bounds:=true;var finite:=true;var signature:Array=[]
 			for wall:Node3D in built.house.find_children("*","Node3D",true,false):
 				if not wall.has_meta("layered_window"):continue
@@ -41,10 +41,15 @@ func run()->void:
 	check(city.set_house_architecture_variant("h1","timber_shutters").ok and city.save_city(raw_path).ok,"first schema25 publication uses ordinary atomic serializer")
 	var backup:=out+"/废弃/城市存档/old_work.json.previous";check(FileAccess.get_file_as_bytes(backup)==raw and city.Serializer.read(city,backup).ok,"exact old schema source retained in ordinary backup before publication")
 	var saved:Dictionary=city.snapshot();var fresh:=Fixture.State.new();var empty:Dictionary=fresh.snapshot()
+	var historic := saved.duplicate(true)
+	historic.erase("terrain_policy")
+	historic.schema = Variants.SCHEMA
+	var legacy := Fixture.State.new()
+	check(legacy.restore(historic).ok and legacy.snapshot()==historic,"historical schema25 single-window recipe still roundtrips")
 	for bad:Variant in [{},{"seed":0,"version":true,"prototype":Variants.PROTOTYPE,"windows":"timber_shutters"},{"seed":0,"version":2,"prototype":Variants.PROTOTYPE,"windows":"timber_shutters"},{"seed":0,"version":1,"prototype":"townhouse","windows":"timber_shutters"},{"version":1,"prototype":Variants.PROTOTYPE,"windows":"missing","seed":0},{"version":1,"prototype":Variants.PROTOTYPE,"windows":"stone_pediment","seed":0,"extra":0}]:
 		var invalid:Dictionary=saved.duplicate(true);invalid.houses[0].architecture_variant=bad;check(not fresh.restore(invalid).ok and fresh.snapshot()==empty,"invalid or future recipe rejects atomically")
 	for schema:int in [19,20,24]:
-		var invalid:Dictionary=saved.duplicate(true);invalid.schema=schema;check(not fresh.restore(invalid).ok and fresh.snapshot()==empty,"older schema cannot silently accept new variant field")
+		var invalid:Dictionary=saved.duplicate(true);invalid.schema=schema;invalid.erase("terrain_policy");check(not fresh.restore(invalid).ok and fresh.snapshot()==empty,"older schema cannot silently accept new variant field")
 	for seed_value:Variant in [true,-1,2147483648,.5,"0"]:
 		var invalid:Dictionary=saved.duplicate(true);invalid.houses[0].architecture_variant.seed=seed_value;check(not fresh.restore(invalid).ok and fresh.snapshot()==empty,"invalid independent seed rejects atomically")
 	check(Brush.sample(city,"h1").ok and city.add_house_stroke(Vector2(-23,-20),[{"x":0,"z":0,"level":0,"kind":"room"}]).ok and city.houses[1].architecture_variant==city.houses[0].architecture_variant,"appearance sampling copies stable detail recipe into a real new house")
@@ -53,11 +58,11 @@ func run()->void:
 	var small:=Fixture.build("renaissance",0.,true,1);var before:Dictionary=small.city.snapshot();check(not small.city.set_house_architecture_variant("h1","stone_pediment").ok and small.city.snapshot()==before,"arcade-only one-floor house cannot select invisible variant")
 	var epoch:=Fixture.build("pastoral",0.);var opened:Dictionary=epoch.city.begin_progression_epoch(out+"/epoch.json");var ledger:Dictionary=epoch.city.cozy_progression.duplicate(true);var cutoff:Dictionary=epoch.city.harmony_journey.growth_cutoff.duplicate(true)
 	check(opened.ok and epoch.city.set_house_architecture_variant("h1","stone_pediment").ok,"actual account accepts an explicit non-economic detail")
-	saved=epoch.city.snapshot();check(saved.schema==25 and fresh.restore(saved).ok and fresh.cozy_progression==ledger and fresh.harmony_journey.growth_cutoff==cutoff,"schema25 preserves actual schema24 epoch and old cutoff exactly")
+	saved=epoch.city.snapshot();check(saved.schema>=Variants.SCHEMA and fresh.restore(saved).ok and fresh.cozy_progression==ledger and fresh.harmony_journey.growth_cutoff==cutoff,"schema25 preserves actual schema24 epoch and old cutoff exactly")
 	check(epoch.city.undo().ok and epoch.city.redo().ok and epoch.city.cozy_progression==ledger,"geometry history cannot rewind or replace the account")
 	var later:=Fixture.build("pastoral",0.);later.city.set_house_architecture_variant("h1","timber_shutters");var identity:Dictionary=later.city.houses[0].architecture_variant.duplicate(true)
-	check(later.city.begin_progression_epoch(out+"/variant_first_epoch.json").ok and later.city.snapshot().schema==25 and later.city.houses[0].architecture_variant==identity,"opening an account after first adopting schema25 preserves the recipe")
-	check(later.city.CreationPolicy.set_progression_enabled(later.city,false,out+"/variant_first_epoch.json").ok and later.city.snapshot().schema==25 and not later.city.cozy_progression.enabled,"schema25 account can pause through its normal saved transaction")
+	check(later.city.begin_progression_epoch(out+"/variant_first_epoch.json").ok and later.city.snapshot().schema>=Variants.SCHEMA and later.city.houses[0].architecture_variant==identity,"opening an account after first adopting schema25 preserves the recipe")
+	check(later.city.CreationPolicy.set_progression_enabled(later.city,false,out+"/variant_first_epoch.json").ok and later.city.snapshot().schema>=Variants.SCHEMA and not later.city.cozy_progression.enabled,"schema25 account can pause through its normal saved transaction")
 	check(later.city.CreationPolicy.set_progression_enabled(later.city,true,out+"/variant_first_epoch.json").ok and later.city.cozy_progression.enabled and later.city.houses[0].architecture_variant==identity,"same schema25 account resumes without losing its independent author seed")
 	var report:={"ok":failures.is_empty(),"checks":checks,"failures":failures,"seconds":(Time.get_ticks_msec()-began)/1000.}
 	FileAccess.open(out+"/report.json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"));print("WINDOW_VARIANTS_CPU ",JSON.stringify(report));quit(0 if failures.is_empty() else 1)

@@ -35,7 +35,9 @@ func configure(host:Node,catalog:Array)->void:
 	for row:Dictionary in catalog:
 		if row.get("kind")!="music" or FileAccess.get_sha256(row.manifest)!=row.manifest_sha256:continue
 		var manifest:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(row.manifest))
-		rows.append(row.merged({"automatic_candidate":row.get("automatic_candidate",true) and manifest.get("automatic_candidate",true),"bundle_schema":manifest.schema,"fit":Fit.vector(manifest),"scene":str(manifest.get("scene",""))},true))
+		var authored_by:=str(manifest.get("authored_by",""))
+		var row_era_val:=str(manifest.get("era",row.get("era","")))
+		rows.append(row.merged({"automatic_candidate":row.get("automatic_candidate",true) and manifest.get("automatic_candidate",true),"bundle_schema":manifest.schema,"era":row_era_val,"authored_by":authored_by,"crafted":authored_by in ["original_sfz_suite","rearranged_lyria_stems"],"fit":Fit.vector(manifest),"scene":str(manifest.get("scene",""))},true))
 	enabled=not rows.is_empty()
 func observe()->void:
 	if not enabled:return
@@ -64,9 +66,13 @@ func select_next()->Dictionary:
 			if same_source.is_empty():same_source=row
 		if not same_source.is_empty():return same_source
 	selected_era=era_observation.established if not era_observation.established.is_empty() else str(owner.spatial_facts.get("era",""))
+	if selected_era.is_empty() and rows.any(func(row):return bool(row.get("crafted",false))):
+		selected_era=str(owner.prepared.manifest.get("era","pastoral"))
 	selected_scene=current_scene() if rows.any(func(row):return not str(row.get("scene","")).is_empty()) else ""
-	var suitable:Array=EraFit.eligible(rows,era_fit,selected_era).filter(func(row):return row.get("bundle_schema","city_adaptive_music_v1")==owner.prepared.manifest.get("schema","city_adaptive_music_v1") and row.get("automatic_candidate",true))
-	if suitable.any(func(row):return not str(row.get("scene","")).is_empty()):
+	var cur_schema:String=owner.prepared.manifest.get("schema","city_adaptive_music_v1")
+	var suitable:Array=EraFit.eligible(rows,era_fit,selected_era).filter(func(row):return row.get("bundle_schema","city_adaptive_music_v1")==cur_schema and row.get("automatic_candidate",true))
+	var has_crafted:bool=suitable.any(func(row):return bool(row.get("crafted",false)))
+	if not has_crafted and suitable.any(func(row):return not str(row.get("scene","")).is_empty()):
 		suitable=suitable.filter(func(row):return row.get("scene","") in ["",selected_scene])
 	if suitable.is_empty():return {}
 	var candidates:Array=suitable.filter(func(row):return row.source_id!=owner.prepared.manifest.source_id and not recent.has(row.source_id))
@@ -78,7 +84,10 @@ func select_next()->Dictionary:
 	for row:Dictionary in candidates:least=mini(least,int(play_counts.get(row.source_id,0)))
 	candidates=candidates.filter(func(row):return int(play_counts.get(row.source_id,0))==least)
 	for row:Dictionary in candidates:
-		if not str(row.get("scene","")).is_empty():return row
+		var rscene:=str(row.get("scene",""))
+		if has_crafted:
+			if not selected_scene.is_empty() and rscene==selected_scene:return row
+		elif not rscene.is_empty():return row
 	var mean:=average();var best:Dictionary={};var score:=INF
 	for row:Dictionary in candidates:
 		var distance:=0.
@@ -136,7 +145,8 @@ func step(now_usec:int=-1)->void:
 	if failed=="no_era_candidate" and (selected_era!=era_observation.established or (rows.any(func(row):return not str(row.get("scene","")).is_empty()) and selected_scene!=current_scene())):failed=""
 	if not ready.is_empty() and not fixed_order():
 		var tag:=str(next_row.get("scene",""))
-		if selected_era!=era_observation.established or (not tag.is_empty() and tag!=current_scene()):ready={};next_row={}
+		var is_crafted:=bool(next_row.get("crafted",false))
+		if selected_era!=era_observation.established or (not is_crafted and not tag.is_empty() and tag!=current_scene()):ready={};next_row={}
 	prepare_next()
 	if remaining>0. or ready.is_empty():return
 	if not owner.valid_context():return

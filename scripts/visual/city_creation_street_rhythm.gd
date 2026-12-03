@@ -62,8 +62,11 @@ static func timber_windows(view:Dictionary,level:int)->Array:
   holes.append({"x":opening_size.x,"radius":opening_size.y,"bottom":bottom,"spring":top,"arched":false})
  return holes
 static func decorate(renderer,job,frame,wall:Node3D,direction:Vector2i,width:float)->void:
- if job.house.has("signature") or width<1.79 or not frame.retreats.is_empty():return
+ if job.house.has("signature"):return
  var view:=profile(renderer.building_context,job.house,frame.cell,direction)
+ preload("res://scripts/visual/city_creation_facade_craft.gd").bay(renderer,job,frame,wall,direction,view,width)
+ preload("res://scripts/visual/city_creation_artisan_roof_facade.gd").collect_bay(renderer,job,frame,wall,direction,view,width)
+ if width<1.79 or not frame.retreats.is_empty():return
  var node:=Node3D.new();node.name="StreetRhythm_"+str(view.kind);node.set_meta("street_rhythm",view);node.set_meta("era",job.era);wall.add_child(node)
  var kind:int=Wall.Kind.CANTILEVER if job.era=="modern_eco" else Wall.Kind.STONE
  var color:Color=job.palette[2].lerp(Color("94724e"),.35) if job.era=="modern_eco" else job.palette[0].lerp(Color("d9c7a2"),.55)

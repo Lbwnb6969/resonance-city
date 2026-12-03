@@ -4,6 +4,8 @@ const Choice=preload("res://scripts/world/city_creation_architecture_choice.gd")
 const Neo=preload("res://scripts/visual/city_creation_neoclassical.gd")
 const Civic=preload("res://scripts/world/city_creation_neoclassical_civic_plan.gd")
 const Arcade=preload("res://scripts/world/city_creation_arcade_plan.gd")
+const AlpinePlan=preload("res://scripts/world/city_creation_alpine_plan.gd")
+const RenaissancePlan=preload("res://scripts/world/city_creation_renaissance_plan.gd")
 const ECHO_ARCADE=["portico","peristyle","venetian_loggia","iron_conservatory","pavilion","green_lodge"]
 const BELVEDERE_TERRACE=["oriel","belvedere_villa","clock_turret","terrace","panorama","chalet"]
 const CHAMBER_ATELIER=["townhouse","rotunda","guildhall","sawtooth_atrium","guild_arcade","twin_gable"]
@@ -22,18 +24,25 @@ static func domino_extra_hops(key:String)->int:return 1 if key in CHAMBER_ATELIE
 static func prototype(city,house:Dictionary)->String:
 	if house.has("signature"):return ""
 	var era:String=city.house_era(house);var selected:String=house.get("architecture","")
-	if era=="modern_eco":return Choice.ALPINE[preload("res://scripts/world/city_creation_alpine_plan.gd").kind_for(house)]
+	if era=="modern_eco":return Choice.ALPINE[AlpinePlan.kind_for(house)]
 	if era=="clockwork":return selected if selected in Choice.CLOCKWORK else ""
 	if house.get("style","") in ["timber","round_tower"]:return ""
 	if era=="renaissance" and selected in Choice.RENAISSANCE:return selected
 	if not Civic.guild(city,house).is_empty():return "guildhall"
-	if era=="renaissance" and not preload("res://scripts/world/city_creation_renaissance_plan.gd").for_house(city,house).is_empty():return "rotunda"
-	if not Civic.terraces(house,Arcade.for_house(city,house)).is_empty():return "peristyle"
-	var highest:=0;var corner:=false
+	if era=="renaissance" and not RenaissancePlan.for_house(city,house).is_empty():return "rotunda"
+	var has_level1_room:=false
+	var highest:=0
 	for cell:Dictionary in house.cells:
 		if cell.kind!="room":continue
-		highest=maxi(highest,int(cell.level))
-		if int(cell.level)>0 and not Neo.corner_sides(city,house,cell).is_empty():corner=true
+		var lv:=int(cell.level)
+		if lv==1:has_level1_room=true
+		if lv>highest:highest=lv
+	if has_level1_room and not Civic.terraces(house,Arcade.for_house(city,house)).is_empty():return "peristyle"
+	var corner:=false
+	if highest>0:
+		for cell:Dictionary in house.cells:
+			if cell.kind=="room" and int(cell.level)>0 and not Neo.corner_sides(city,house,cell).is_empty():
+				corner=true;break
 	if selected in ["portico","townhouse"]:return selected
 	return "oriel" if corner else "townhouse" if highest>0 else "portico"
 static func scenic_needed(city,house:Dictionary)->bool:

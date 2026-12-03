@@ -1,0 +1,20 @@
+0000000140a85190  56                       push     rsi
+0000000140a85191  4883ec20                 sub      rsp, 0x20
+0000000140a85195  4889d0                   mov      rax, rdx
+0000000140a85198  4889ce                   mov      rsi, rcx
+0000000140a8519b  4883c204                 add      rdx, 4
+0000000140a8519f  833801                   cmp      dword ptr [rax], 1
+0000000140a851a2  7511                     jne      0x140a851b5
+0000000140a851a4  4889f1                   mov      rcx, rsi
+0000000140a851a7  e834e63600               call     0x140df37e0 ; utils::geometry::rectangle::Rectangle2d::as_curve2 | _ZN5utils8geometry9rectangle11Rectangle2d9as_curve217hb144dd51d2c4bf70E
+0000000140a851ac  4889f0                   mov      rax, rsi
+0000000140a851af  4883c420                 add      rsp, 0x20
+0000000140a851b3  5e                       pop      rsi
+0000000140a851b4  c3                       ret      
+0000000140a851b5  f30f1015bf263b02         movss    xmm2, dword ptr [rip + 0x23b26bf]
+0000000140a851bd  4889f1                   mov      rcx, rsi
+0000000140a851c0  e80bab3600               call     0x140defcd0 ; utils::geometry::circle::Circle2d::as_curve2 | _ZN5utils8geometry6circle8Circle2d9as_curve217h577e8de43d15c032E
+0000000140a851c5  4889f0                   mov      rax, rsi
+0000000140a851c8  4883c420                 add      rsp, 0x20
+0000000140a851cc  5e                       pop      rsi
+0000000140a851cd  c3                       ret      

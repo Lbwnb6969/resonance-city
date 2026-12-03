@@ -1,6 +1,7 @@
 extends RefCounted
 ## The second click fixes a centre, so endpoint assistance must stay on its circle.
 const Targets=preload("res://scripts/world/city_creation_road_endpoint_targets.gd")
+const CurveGeom=preload("res://scripts/world/city_creation_road_curve_geometry.gd")
 static func sweep(a:Vector2,center:Vector2,target:Vector2,previous:float)->float:
 	var angle:float=(a-center).angle_to(target-center)
 	return clampf(previous+wrapf(angle-previous,-PI,PI),-TAU,TAU)
@@ -30,7 +31,12 @@ static func endpoint(city:RefCounted,raw:Vector2,a:Vector2,center:Vector2,radius
 	return result
 static func plan(city:RefCounted,a:Vector2,center:Vector2,raw:Vector2,previous:float,enabled:bool,width:float,style:String,decoration:String)->Dictionary:
 	var points:Array[Vector2]=[a]
-	var result:={"points":points,"end":raw,"control":center,"center":center,"circle":false,"turn":0.,"radius":0.,"arcs":[],"closure":{},"label":"点圆心 · 线段表示半径，不是道路","snap_enabled":enabled}
+	var straight_len := a.distance_to(raw)
+	var preview_line: Array[Vector2] = [a]
+	if not center.is_finite() and straight_len >= 0.25:
+		preview_line = CurveGeom.straight(a, raw)
+	var pre_label := "起点→圆心直线预览 · 半径 %.2fm" % straight_len if straight_len >= 0.25 else "起点→圆心直线预览"
+	var result:={"points":points,"preview_line":preview_line,"end":raw,"control":center,"center":center,"circle":false,"turn":0.,"radius":straight_len,"arcs":[],"closure":{},"label":pre_label,"snap_enabled":enabled}
 	if center.is_finite():
 		var radius:=a.distance_to(center)
 		var turn:=sweep(a,center,raw,previous) if raw.distance_to(center)>.001 else previous

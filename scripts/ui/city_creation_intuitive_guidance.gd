@@ -22,6 +22,7 @@ var _timer:=0.
 var _pulse:=0.
 var _hint_text:=""
 var _hint_age:=0.
+var _popover_fade:=1.
 
 func setup(owner,ui_root:Control)->void:
 	demo=owner;name="IntuitiveGuidance";mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -147,6 +148,13 @@ func _visible_ground_site(at:Vector2)->bool:
 	var from:Vector3=demo.camera.project_ray_origin(screen)
 	return demo.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from,world,1)).is_empty()
 
+func _top_popover_open()->bool:
+	if demo==null:return false
+	for key:String in ["mood_popover","quick_music_popover"]:
+		var pop:Variant=demo.get_meta(key,null)
+		if pop is Control and pop.visible:return true
+	return false
+
 func update_guidance(delta:float)->void:
 	if _state_id!=demo.state.get_instance_id():
 		_state_id=demo.state.get_instance_id();available.assign([0]);_revision=-1
@@ -159,12 +167,27 @@ func update_guidance(delta:float)->void:
 	visible=not hidden;markers.visible=not hidden and not demo.edit_pending() and not stage.is_empty()
 	if banner.text!=_hint_text:_hint_text=banner.text;_hint_age=0.
 	_hint_age+=delta
-	banner.modulate.a=1.-smoothstep(8.,10.,_hint_age) if stage=="wander" else 1.
-	banner.visible=not stage.is_empty() and not banner.text.is_empty() and banner.modulate.a>.01 and not demo.spatial_popover.card.visible
 	var screen:=get_viewport_rect().size
-	var width:=minf(340.,screen.x-490.)
-	var left:=maxf((screen.x-width)*.5,demo.score_ribbon.get_global_rect().end.x+16.)
-	banner.position=Vector2(left,18);banner.size=Vector2(minf(width,screen.x-left-244.),32)
+	var narrow_popover:bool=screen.x<1080. and _top_popover_open()
+	_popover_fade=move_toward(_popover_fade,0. if narrow_popover else 1.,delta*14.)
+	var base_alpha:float=1.-smoothstep(8.,10.,_hint_age) if stage=="wander" else 1.
+	banner.modulate.a=base_alpha*_popover_fade
+	banner.visible=not narrow_popover and not stage.is_empty() and not banner.text.is_empty() and banner.modulate.a>.01 and not demo.spatial_popover.card.visible
+	var right_margin := 290.0
+	var left_edge: float = demo.score_ribbon.get_global_rect().end.x + 16.0
+	var top_avail: float = screen.x - left_edge - right_margin
+	if screen.x >= 960.0 and top_avail >= 220.0:
+		var width := minf(340.0, top_avail)
+		var left := clampf((screen.x - width) * 0.5, left_edge, screen.x - right_margin - width)
+		banner.position = Vector2(left, 18.0)
+		banner.size = Vector2(width, 32.0)
+	else:
+		var scroll_open: bool = demo.journal != null and demo.journal.scrollbook != null and demo.journal.scrollbook.visible
+		var left_clear: float = (float(demo.journal.scrollbook.size.x) + 12.0) if scroll_open else 16.0
+		var max_w: float = maxf(180.0, minf(420.0, screen.x - left_clear - 16.0))
+		var left: float = left_clear + maxf(0.0, (screen.x - left_clear - 16.0 - max_w) * 0.5)
+		banner.position = Vector2(left, 66.0)
+		banner.size = Vector2(max_w, 32.0)
 	marker_material.albedo_color=Color(.91,.74,.34,.40+.18*sin(_pulse*2.8))
 	for ring:Node3D in markers.get_children():ring.scale=Vector3.ONE*(1.+.04*sin(_pulse*2.8))
 	if target_house_id.is_empty():bubble.hide();return

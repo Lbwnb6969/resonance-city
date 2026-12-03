@@ -50,6 +50,11 @@ func _run()->void:
 	var path:=solver.get_id_path(solver.ids.s,solver.ids.f)
 	check(path.size()==3 and solver.keys[path[1]]=="a","exact authored directed edge costs override Euclidean geometry; positive self-loop cannot create a shortcut")
 	check(solver.get_id_path(solver.ids.f,solver.ids.s).is_empty() and solver.get_id_path(solver.ids.s,solver.ids.island).is_empty(),"solver cannot invent reverse edges or jump disconnected components")
+	# Rounded intersection keys can move a very short edge farther apart than its cost.
+	solver.build({"s":{"f":1.001,"a":1.0},"a":{"f":0.00055},"f":{}},
+		{"s":Vector3(-1,0,0),"a":Vector3.ZERO,"f":Vector3(0.0014,0,0)})
+	check(solver.get_id_path(solver.ids.s,solver.ids.f)==PackedInt64Array([solver.ids.s,solver.ids.a,solver.ids.f]),
+		"A* keeps the cheaper path through a sub-two-millimetre intersection")
 	var old_id:=network._route_solver.get_instance_id();city.roads.clear();network._build_graph()
 	check(network._route_solver.get_instance_id()==old_id and network._route(start,end).is_empty() and network._route_solver.get_point_count()==0,"publishing an empty edited graph clears the old solver and route cache")
 	cold.sort();print("NATIVE_ROUTES ",JSON.stringify({"ok":failures.is_empty(),"checks":checks,"routes":routes,"vertices":nodes.size(),"cold_p95_ms":cold[int(cold.size()*.95)],"cold_max_ms":cold[-1],"failures":failures}));quit(0 if failures.is_empty() else 1)

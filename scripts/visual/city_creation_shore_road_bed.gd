@@ -20,17 +20,24 @@ static func prepare(renderer,road:Dictionary,arrays:Array)->Dictionary:
 	if indices.is_empty():
 		for i in range(vertices.size()):indices.append(i)
 	var terrain=renderer.Terrain
+	var no_waters: bool = city.waters.is_empty()
+	var step: float = float(terrain.STEP)
+	var road_reach := float(road.width) + REACH
+	var river_min_x := 0.18 - road_reach - step
+	var river_max_x := 5.82 + road_reach + step
 	for i in range(0,indices.size(),3):
 		var source:Array[Vector3]=[vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]]]
 		var polygon:=PackedVector2Array()
 		for p:Vector3 in source:
 			polygon.append(Vector2(p.x,p.z))
 		var bounds:=Rect2(polygon[0],Vector2.ZERO).expand(polygon[1]).expand(polygon[2])
+		if no_waters and (bounds.position.x >= river_max_x or bounds.end.x <= river_min_x):
+			continue
 		# River clearance has gradient length <1.01; editable capsule distances
 		# are 1-Lipschitz. Include every potentially intersected cell's center.
 		var support_radius:float=(bounds.size*.5+Vector2.ONE*terrain.STEP*.5).length()*1.01
-		var clearance_floor:float=city.water_clearance(bounds.get_center())-support_radius
-		if clearance_floor>=float(road.width)+REACH:continue
+		var clearance_floor:float=_clearance(city,bounds.get_center(),clearance)-support_radius
+		if clearance_floor>=road_reach:continue
 		var certified_dry:=clearance_floor>=.02
 		var lo:=Vector2i(((bounds.position-terrain.LAND_RECT.position)/terrain.STEP).floor()).max(Vector2i.ZERO)
 		var hi:=Vector2i(((bounds.end-terrain.LAND_RECT.position)/terrain.STEP).floor()).min(Vector2i(terrain.COLUMNS-2,terrain.ROWS-2))
@@ -62,11 +69,17 @@ static func _cell_bottom(city:RefCounted,terrain,cell:Vector2i,at:Vector2,ground
 		cache[cell]=bottom
 	return float(cache[cell])
 static func _ground(city:RefCounted,at:Vector2,cache:Dictionary)->float:
-	if not cache.has(at):cache[at]=city.ground_height(at)
-	return float(cache[at])
+	var cached: Variant = cache.get(at)
+	if cached == null:
+		cached = city._ground_terrain.height_at(at)
+		cache[at] = cached
+	return float(cached)
 static func _clearance(city:RefCounted,at:Vector2,cache:Dictionary)->float:
-	if not cache.has(at):cache[at]=city.water_clearance(at)
-	return float(cache[at])
+	var cached: Variant = cache.get(at)
+	if cached == null:
+		cached = (absf(at.x - (3.0 + sin(at.y * 0.17) * 0.52)) - 2.3) if city.waters.is_empty() else city.water_clearance(at)
+		cache[at] = cached
+	return float(cached)
 static func height(source:Array[Vector3],at:Vector2)->float:
 	var a:=Vector2(source[0].x,source[0].z);var b:=Vector2(source[1].x,source[1].z);var c:=Vector2(source[2].x,source[2].z)
 	var denominator:float=(b-a).cross(c-a)
@@ -89,9 +102,15 @@ static func _piece(data:Dictionary,polygon:PackedVector2Array,source:Array[Vecto
 static func mesh_for(parent:Node3D,data:Dictionary,road:Dictionary,prepared:Dictionary)->MeshInstance3D:
 	if data.faces.is_empty():return null
 	var mesh:=MeshInstance3D.new();mesh.mesh=ArrayMesh.new();mesh.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,prepared.arrays);mesh.name="ShoreRoadBed";parent.add_child(mesh)
-	var bounds:=mesh.mesh.get_aabb();var material:=Walls.source(Color("b9b49b"),null,"component",Walls.Kind.STONE)
+	var bounds:=mesh.mesh.get_aabb()
+	var dirt: bool = road.get("style","path")=="path"
+	var tint := Color("827357") if dirt else Color("b9b49b")
+	var material := Walls.source(tint,null,"component",Walls.Kind.STONE)
 	mesh.material_override=Walls.merged(material,bounds.position.y,bounds.size.y,Walls.WallShader,Vector2(bounds.position.y,bounds.end.y))
-	mesh.material_override.set_shader_parameter("albedo_color",Color("b9b49b"))
+	mesh.material_override.set_shader_parameter("albedo_color",tint)
+	# A shallow soil shoulder receives light like an eroded slope. Taller banks
+	# and dressed masonry retain the lighting of their actual vertical faces.
+	if dirt: mesh.material_override.set_shader_parameter("soil_bevel_light",.63*(1.0-smoothstep(.16,.45,bounds.size.y)))
 	mesh.set_meta("bed_signature",hash(data));mesh.set_meta("road_id",road.id)
 	return mesh
 static func collide(parent:Node3D,road:Dictionary,prepared:Dictionary)->void:

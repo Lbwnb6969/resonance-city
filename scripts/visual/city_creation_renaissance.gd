@@ -43,6 +43,7 @@ static func build(renderer, root: Node3D, house: Dictionary, plans: Array) -> vo
 		for side in range(8):
 			var angle := TAU*side/8.0+PI/8.0
 			renderer._cylinder(dome,.025,.025,.40,Vector3(cos(angle)*r*.18,lantern_y+.23,sin(angle)*r*.18),stone,6)
+		renderer._cylinder(dome,r*.225,r*.238,.028,Vector3(0,lantern_y+.426,0),stone,8).name="LanternCrownMolding"
 		renderer._cylinder(dome,r*.25,0,.27,Vector3(0,lantern_y+.56,0),Wall.source(Color("b76546"), null, "component", Wall.Kind.TERRACOTTA),8)
 		renderer._cylinder(dome,.024,.024,.18,Vector3(0,lantern_y+.77,0),renderer._material(Color("c9ab62")),6)
 		preload("res://scripts/visual/city_creation_roof_pick.gd").from_children(body,dome,"DomePick")

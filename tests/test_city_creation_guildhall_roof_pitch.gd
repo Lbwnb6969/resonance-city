@@ -91,7 +91,7 @@ func run()->void:
   var city:=fixture(spec[0],spec[1],spec[2]);var source:Dictionary=city.snapshot();var history:int=city._undo.size();var lower:Array=[];check(Pitch.supported(city,city.houses[0]),"real isolated linear public guildhall qualifies "+str(spec))
   for angle:float in [0.,15.,45.,78.]:
    var reply:Dictionary=city.set_house_roof_pitch("h1",angle);var saved:Dictionary=city.snapshot();var label:=str(spec)+" "+str(angle)
-   check(reply.ok and saved.schema==46 and city.houses[0].roof_pitch=={"version":11,"profile":"guildhall","degrees":angle} and city.houses[0].cells==source.houses[0].cells and city.houses[0].seed==source.houses[0].seed,"schema46 retains exact rooms and seed "+label)
+   check(reply.ok and saved.schema==source.schema and saved.schema>=Pitch.GUILDHALL_SCHEMA and city.houses[0].roof_pitch=={"version":11,"profile":"guildhall","degrees":angle} and city.houses[0].cells==source.houses[0].cells and city.houses[0].seed==source.houses[0].seed,"current schema retains guildhall pitch, exact rooms and seed "+label)
    if not reply.ok:continue
    var current:=verify_render(city,label)
    if lower.is_empty():lower=current

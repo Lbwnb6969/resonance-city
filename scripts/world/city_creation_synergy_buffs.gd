@@ -15,10 +15,32 @@ const CHORD_DETAILS:={
 static func evaluate(city:RefCounted)->Dictionary:
 	var districts:Dictionary={};var members:Dictionary={};var houses:Dictionary={};var mills:Array[Dictionary]=[]
 	var keeps:Array[Dictionary]=[];var palaces:Array[Dictionary]=[];var academies:Dictionary={}
+	var auto_member_map: Dictionary = {}
+	var manual_districts: Array[Dictionary] = []
 	for district:Dictionary in city.districts:
-		districts[str(district.id)]={"count":0,"matching":0,"identity":str(district.get("era_theme","pastoral"))+":"+str(district.style),"era":str(district.get("era_theme","pastoral")),"pure":false}
+		var did_d := str(district.id)
+		districts[did_d]={"count":0,"matching":0,"identity":str(district.get("era_theme","pastoral"))+":"+str(district.style),"era":str(district.get("era_theme","pastoral")),"pure":false}
+		if district.has("auto_members"):
+			for mid: String in district.auto_members:
+				if not auto_member_map.has(mid): auto_member_map[mid] = did_d
+		else:
+			var pts: Array = district.get("points", [])
+			if not pts.is_empty():
+				var db := Rect2(Vector2(float(pts[0][0]), float(pts[0][1])), Vector2.ZERO)
+				for pt: Array in pts: db = db.expand(Vector2(float(pt[0]), float(pt[1])))
+				manual_districts.append({"id": did_d, "points": pts, "half_w": float(district.width) * 0.5, "bounds": db.grow(float(district.width) * 0.5 + 0.05)})
 	for house:Dictionary in city.houses:
-		var id:=str(house.id);var district:Dictionary=city.district_for_house(id);var did:=str(district.get("id",""))
+		var id:=str(house.id)
+		var did := ""
+		if not manual_districts.is_empty():
+			var hat := Vector2(float(house.origin[0]), float(house.origin[1]))
+			for mi in range(manual_districts.size() - 1, -1, -1):
+				var md: Dictionary = manual_districts[mi]
+				if Rect2(md.bounds).has_point(hat) and city._water_stroke_distance(hat, md.points) <= float(md.half_w):
+					did = str(md.id)
+					break
+		if did.is_empty():
+			did = str(auto_member_map.get(id, ""))
 		members[id]=did
 		if districts.has(did) and not house.has("signature"):
 			districts[did].count+=1
@@ -54,7 +76,7 @@ static func evaluate(city:RefCounted)->Dictionary:
 	for count:int in ordinary.values():
 		if count>=5:large_groups+=1
 	var expansion:=1.0+.12*clampi(large_groups-1,0,5)
-	var sites:=Sites.evaluate(city)
+	var sites:=Sites.evaluate(city, members)
 	var chords:=_chords(city,districts,members,sites)
 	if city.CreationPolicy.is_free(city):chords=preload("res://scripts/world/city_creation_functional_benefits.gd").chords(city,chords)
 	var counterpart:=1.3 if "chrono_counterpoint" in chords.active else 1.
@@ -133,7 +155,9 @@ static func _chords(city:RefCounted,districts:Dictionary,members:Dictionary,site
 			if road.get("style","")=="promenade":
 				for ring:Dictionary in road.get("roundabouts",[]):
 					if _touches([ring.center],float(ring.radius),district):row.roundabout=true
-		if high<4 and not road.get("bridge",false):continue
+		# A bridge can supply a counterpoint only across two touched districts.
+		# Stair evidence is independent and still uses the full road profile.
+		if high<4 and (not road.get("bridge",false) or touched.size()<2):continue
 		var profile:Dictionary=city.road_profile(road)
 		if high>=4:
 			for tread:Dictionary in profile.get("treads",[]):

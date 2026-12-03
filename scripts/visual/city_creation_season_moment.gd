@@ -15,7 +15,7 @@ func setup(owner)->void:
 	ink=ShaderMaterial.new();ink.shader=preload("res://scripts/visual/shaders/creation_season_moment.gdshader");motes.material_override=ink
 	caption=Label.new();caption.name="SeasonMomentPoem";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	demo.ui_layer.get_child(0).add_child(caption);caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	caption.offset_left=-160;caption.offset_right=160;caption.offset_top=124;caption.offset_bottom=164;caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	caption.offset_left=-160;caption.offset_right=160;caption.offset_top=64;caption.offset_bottom=106;caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var UI=preload("res://scripts/ui/valley_ui_theme.gd")
 	caption.add_theme_color_override("font_color",UI.INK);caption.add_theme_font_size_override("font_size",13)
 	var style:StyleBoxFlat=UI.badge(Color(UI.PAPER,.92));style.set_corner_radius_all(12);caption.add_theme_stylebox_override("normal",style);caption.hide()
@@ -30,7 +30,9 @@ func update(mode:String)->void:
 	var strength:float=Moment.envelope(clock,started) if active else 0.
 	if active and clock>=next_anchor:_anchors();next_anchor=clock+1.
 	motes.visible=strength>.001;ink.set_shader_parameter("strength",strength);ink.set_shader_parameter("elapsed",maxf(0.,clock-started));ink.set_shader_parameter("season",maxi(0,index))
-	caption.visible=strength>.02 and not demo.spatial_popover.card.visible and not demo.journal.scrollbook.visible
+	var toast_busy:bool=demo.toast!=null and demo.toast.visible and not demo.toast.text.is_empty()
+	var scenic_on:bool=demo.has_meta("scenic_mode") and bool(demo.get_meta("scenic_mode").active)
+	caption.visible=strength>.02 and not toast_busy and not scenic_on and not demo.spatial_popover.card.visible and not demo.journal.scrollbook.visible and not demo.guide.visible() and not demo.gallery.panel.visible
 	if demo.has_meta("batch_edit") and demo.get_meta("batch_edit").panel.visible:caption.hide()
 	if caption.visible:caption.text=Moment.TITLES[index]+"\n"+Moment.POEMS[index];caption.modulate.a=strength
 	set_meta("diagnostics",{"index":index,"phase":demo.light_phase,"strength":strength,"start":started,"anchors":motes.multimesh.visible_instance_count if motes.multimesh!=null else 0})

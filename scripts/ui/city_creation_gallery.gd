@@ -54,7 +54,7 @@ func setup(owner: Node3D, parent: Control, directory: String) -> void:
 func open_panel() -> void:
 	if demo.has_meta("batch_edit"):demo.get_meta("batch_edit").close()
 	if busy or demo.edit_pending():
-		demo._message("小路接合完成后，就能收藏这座河湾。")
+		demo._message("小路接合完成后，即可打开存档管理。")
 		return
 	demo._cancel_draft()
 	demo.orbiting=false
@@ -78,7 +78,7 @@ func _refresh() -> void:
 	panel.refresh(result.get("items",[]))
 	panel.refresh_examples(Examples.entries())
 	panel.refresh_archive(archive.summary(),demo.state.archive_unlocks,demo.state.music_mode,demo.state.CreationPolicy.is_free(demo.state))
-	panel.set_status("每次收藏都是新的版本，之前的作品会一直保留。" if result.ok else str(result.message))
+	panel.set_status("每次保存都会生成独立存档，原有存档都会保留。" if result.ok else str(result.message))
 
 func _set_busy(value: bool) -> void:
 	busy=value
@@ -107,7 +107,9 @@ func _capture(title: String, reason: String, is_current:Callable=Callable()) -> 
 	var mix:Dictionary=preview_mix if not preview_mix.is_empty() else preload("res://scripts/audio/city_creation_candidate_record.gd").capture(demo.music)
 	if mix.is_empty():mix=Phonograph.reconstruct(demo.state,_view()) if demo.music.muted or demo.music._loading or demo.music.has_meta("authored_score") else Phonograph.capture(demo.music)
 	var result: Dictionary=library.save(title,demo.state.snapshot(),_view(),image,reason,mix,authorship.capture())
-	if result.ok:authorship.saved(str(result.id),reason,str(result.title))
+	if result.ok:
+		result.source_title=authorship.source_title
+		authorship.saved(str(result.id),reason,str(result.title))
 	demo.ui_layer.visible=ui_visible
 	capture_life.set_process(life_processing)
 	return result
@@ -115,13 +117,16 @@ func _capture(title: String, reason: String, is_current:Callable=Callable()) -> 
 func save_work(title: String) -> void:
 	if busy or demo.edit_pending(): return
 	_set_busy(true)
-	panel.set_status("正在留下这座河湾……")
+	panel.set_status("正在保存当前存档……")
 	var result: Dictionary=await _capture(title,"manual")
 	if result.ok:
 		last_saved_id=str(result.id)
 		current_title=str(result.title)
 		_refresh()
-		panel.set_status("已收藏「%s」，可以继续建造。" % current_title)
+		if result.source_title.is_empty():
+			panel.set_status("已保存存档「%s」，可以继续建造。" % current_title)
+		else:
+			panel.set_status("已另存为「%s」，原存档「%s」已保留。" % [current_title,result.source_title])
 	else: panel.set_status(str(result.message))
 	_set_busy(false)
 
@@ -135,7 +140,7 @@ func branch_work(id:String)->void:
 	if busy or demo.edit_pending():return
 	var chosen:Dictionary=library.read(id);var previous:RefCounted=demo.state
 	await _open_chosen(chosen)
-	if demo.state!=previous and last_opened_id==id:current_title=str(chosen.title).left(58)+" · 衍生版";panel.title_input.text=current_title
+	if demo.state!=previous and last_opened_id==id:current_title=str(chosen.title).left(58)+" · 副本";panel.title_input.text=current_title
 
 func open_example(id: String) -> void:
 	if busy or demo.edit_pending(): return
@@ -155,8 +160,17 @@ func open_biome(id:String)->void:
 	var night:bool=city.microclimate=="starlight_fireflies"
 	var features:Dictionary=city.Biomes.profile(city.biome_seed)
 	var view_zoom:=48. if features.terraces or features.islands else 38.
-	var chosen:={"ok":true,"id":"biome_"+id,"title":city.Biomes.NAMES[city.Biomes.IDS.find(id)],"world":world,"view":{"focus":[-3.,0.,0.],"yaw":demo.yaw,"pitch":demo.pitch,"zoom":view_zoom,"evening":night,"light_phase":2 if night else 0}}
+	var preset_id:String=city.Biomes.default_atmosphere(city.biome_seed)
+	var chosen:={"ok":true,"id":"biome_"+id,"title":city.Biomes.NAMES[city.Biomes.IDS.find(id)],"world":world,"view":{"focus":[-3.,0.,0.],"yaw":demo.yaw,"pitch":demo.pitch,"zoom":view_zoom,"evening":night,"light_phase":2 if night else 0,"atmosphere_preset":preset_id}}
 	await _open_chosen(chosen)
+	if demo.music != null and not demo.music.muted:
+		preload("res://scripts/audio/city_creation_musical_feedback.gd").play(demo.music, "map_arrive", Vector2(demo.focus.x, demo.focus.z))
+
+func open_maps() -> void:
+	if busy or demo.edit_pending(): return
+	open_panel()
+	if panel != null and panel.has_method("select_biomes"):
+		panel.select_biomes()
 
 func _open_chosen(chosen: Dictionary) -> void:
 	if busy or demo.edit_pending():return
@@ -176,7 +190,7 @@ func _open_chosen(chosen: Dictionary) -> void:
 	city.apply_archive_unlocks(archive.awards)
 	stop_preview()
 	_set_busy(true)
-	panel.set_status("先留住当前河湾，再打开作品……")
+	panel.set_status("正在自动保存当前进度并读取存档……")
 	_load_phase("checkpoint")
 	var kept: Dictionary=await _capture(current_title,"before_open")
 	if not kept.ok:
@@ -191,8 +205,10 @@ func _open_chosen(chosen: Dictionary) -> void:
 	demo._cancel_draft()
 	panel.show()
 	_load_phase("prepare")
+	# Old works store only the evening boolean.
+	var wanted_phase := int(chosen.view.get("light_phase",1 if bool(chosen.view.evening) else 0))
 	var loading:=CityLoad.new()
-	await loading.prepare(demo,city,panel.set_status)
+	await loading.prepare(demo,city,wanted_phase,panel.set_status)
 	load_stats=loading.stats
 	_load_phase("publish")
 	# A different work can reuse h1/c1. Fresh life/geometry contexts prevent
@@ -235,10 +251,17 @@ func _open_chosen(chosen: Dictionary) -> void:
 	demo.yaw=float(chosen.view.yaw)
 	demo.pitch=float(chosen.view.pitch)
 	demo.zoom=float(chosen.view.zoom)
-	# Legacy works store only the evening bool; current works preserve all three
-	# authored looks so nocturne does not reopen as a warm evening.
-	var wanted_phase := int(chosen.view.get("light_phase",1 if bool(chosen.view.evening) else 0))
 	demo.weather_visual.restore_phase(wanted_phase)
+	var preset_id := str(chosen.view.get("atmosphere_preset", ""))
+	if preset_id.is_empty() and city.biome_seed is Dictionary and not city.biome_seed.is_empty():
+		preset_id = city.Biomes.default_atmosphere(city.biome_seed)
+	if demo.town != null and demo.town.valley != null and demo.town.valley.has_method("set_biome"):
+		demo.town.valley.set_biome(str(city.biome_seed.get("id", "")) if city.biome_seed is Dictionary else "")
+	var presets = preload("res://scripts/visual/city_creation_atmosphere_presets.gd")
+	if not preset_id.is_empty() and presets.is_valid(preset_id):
+		presets.apply_to_demo(demo, preset_id, false)
+	elif demo.has_meta("atmosphere_preset"):
+		demo.remove_meta("atmosphere_preset")
 	demo._update_camera()
 	demo._refresh_ui()
 	# Keep restored actors paused through the publication frame. Saved work
@@ -252,7 +275,12 @@ func _open_chosen(chosen: Dictionary) -> void:
 	authorship.opened(chosen)
 	_set_busy(false)
 	close_panel()
-	demo._message("已打开「%s」，切换前的河湾也已收藏。" % current_title)
+	var arrive_msg := "已读取存档「%s」，切换前的进度已自动保存。" % current_title
+	if last_opened_id.begins_with("biome_"):
+		arrive_msg = "已抵达新河湾「%s」，切换前的进度已自动留存。" % current_title
+	elif last_opened_id.begins_with("example_"):
+		arrive_msg = "已踏入示范城镇「%s」，可自由漫步、巡礼或继续营造。" % current_title
+	demo._message(arrive_msg)
 	_load_phase("")
 	load_stats.phases=_load_phases.duplicate()
 

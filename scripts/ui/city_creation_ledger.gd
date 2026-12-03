@@ -36,7 +36,7 @@ func _fit() -> void:
 	scrollbook.fit()
 
 func open_panel() -> void:
-	if demo.edit_pending() or demo.gallery.busy: return
+	if not preload("res://scripts/ui/city_creation_pending_guard.gd").can_open_ledger(demo): return
 	if visible():close_panel();return
 	demo._cancel_draft()
 	demo.orbiting = false

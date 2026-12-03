@@ -3,6 +3,7 @@ const Fixture=preload("res://tools/fixtures/city_creation_space_contract_fixture
 const State=Fixture.State
 const Ledger=preload("res://scripts/world/city_creation_progression_ledger.gd")
 const Epoch=preload("res://scripts/world/city_creation_epoch_counters.gd")
+const History=preload("res://scripts/world/city_creation_paused_counter_history.gd")
 var out:=""
 var checks:=0
 var failures:Array=[]
@@ -25,13 +26,13 @@ func paused_space_history()->void:
 	check(life.begin_budget_sync(),"actual network worker accepts retained off-period inputs")
 	var first_cell:Dictionary=city.houses[0].cells[0]
 	check(city.add_cell(city.houses[0].id,int(first_cell.x),int(first_cell.z),1).ok and city.add_cell(city.houses[0].id,int(first_cell.x),int(first_cell.z),2).ok,"two rapid real edits supersede an in-flight paused worker")
-	var expected:Dictionary=preload("res://scripts/world/city_creation_paused_counter_history.gd").flush(city)
+	var expected:Dictionary=History.flush(city)
 	var deadline:=Time.get_ticks_msec()+30000
 	while not life.poll_budget_sync(false) and Time.get_ticks_msec()<deadline:await process_frame
 	check(life.commit_budget_sync() and city.get_meta("paused_counter_sources",[]).is_empty(),"validated publication merges exact counter union and retires only processed inputs")
 	check(city.get_meta("paused_counter_baseline",{})==expected,"superseded worker retains the full independent union including intermediate cell peaks")
 	var ready:Dictionary=Epoch.baseline(city)
-	preload("res://scripts/world/city_creation_paused_counter_history.gd").history_snapshot(city)
+	History.history_snapshot(city)
 	check(city.get_meta("paused_counter_sources",[]).is_empty() and ready.keys().all(func(k):return city.get_meta("paused_counter_baseline",{}).get(k,0)>=ready[k]),"exact published facts merge immediately without queuing another identical city")
 	network(city)
 	var keys:Array=Epoch.spaces(city).keys()
@@ -48,11 +49,43 @@ func paused_space_history()->void:
 	var other:=State.new();other.initialize_free()
 	check(city.restore(other.snapshot()).ok and not city.has_meta("paused_counter_baseline") and not city.has_meta("paused_counter_sources"),"explicit different-city restore clears retained accounting inputs and completed union")
 	life.free()
+func deferred_space_history()->void:
+	var city:=opened("deferred_space")
+	check(city.CreationPolicy.set_progression_enabled(city,false,out+"/deferred_space.json").ok,"disable the real account before budgeted undo")
+	var sync:=State.new()
+	check(sync.restore(city.snapshot()).ok,"prepare independent synchronous history from the same account")
+	var life:=preload("res://scripts/world/city_creation_life.gd").new();root.add_child(life);life.set_process(false);life.setup(city,true)
+	for world:RefCounted in [city,sync]:
+		check(world.add_house_stroke(Fixture.ORIGIN,cells("U")).ok,"author a real temporary courtyard")
+		network(world)
+	var keys:Array=Epoch.spaces(sync).keys()
+	check(not keys.is_empty(),"outgoing courtyard has actual spatial receipts")
+	check(city.undo(true).ok and sync.undo().ok,"both budgeted and public undo restore the empty geometry")
+	var source:Dictionary=city.get_meta("paused_counter_sources",[]).back()
+	check(source.region_revision>=0 and source.world.houses.size()==1 and source.result.stats().computations==0,"undo retains the outgoing regional geometry without deriving it on input")
+	var immediate:Dictionary=city.snapshot()
+	check(immediate==sync.snapshot() and keys.all(func(k):return immediate.cozy_progression.baseline.get(k,0)==1),"immediate public snapshot matches synchronous undo including the vanished court")
+	check(city.redo(true).ok and sync.redo().ok and city.snapshot()==sync.snapshot(),"budgeted redo preserves the same history and save data")
+	check(city.undo(true).ok and sync.undo().ok and city.save_city(out+"/deferred_undone.json").ok,"save the undone scene before any Life job has joined")
+	var cold:=State.new()
+	check(cold.load_city(out+"/deferred_undone.json").ok and cold.cozy_progression==sync.snapshot().cozy_progression,"cold read preserves all deferred high-water records")
+	check(cold.CreationPolicy.set_progression_enabled(cold,true,out+"/deferred_cold_enabled.json").ok,"cold work can resume before the original Life job joins")
+	check(city.CreationPolicy.set_progression_enabled(city,true,out+"/deferred_undone.json").get("retry_after_geometry",false),"live resume waits for the actual geometry publication")
+	var expected:=History.flush(city)
+	check(life.begin_budget_sync(),"latest generation accepts the outgoing history sources")
+	var deadline:=Time.get_ticks_msec()+30000
+	while not life.poll_budget_sync(false) and Time.get_ticks_msec()<deadline:await process_frame
+	check(life.commit_budget_sync() and city.get_meta("paused_counter_sources",[]).is_empty() and city.get_meta("paused_counter_baseline",{})==expected,"joined geometry merges and retires the exact deferred history")
+	check(city.CreationPolicy.set_progression_enabled(city,true,out+"/deferred_undone.json").ok,"live account resumes after the latest geometry joins")
+	check(city.add_house_stroke(Fixture.ORIGIN,cells("U")).ok,"recreate the removed courtyard after immediate resume")
+	network(city)
+	check(Ledger.collect(city).earned==0,"immediate resume never pays again for the paused courtyard")
+	life.free()
 func run()->void:
 	for arg:String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out-dir="):out=arg.trim_prefix("--out-dir=")
 	if not OS.get_cmdline_user_args().has("--isolated-session") or not out.begins_with("res://验证记录/") or DirAccess.dir_exists_absolute(out):quit(1);return
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out));var began:=Time.get_ticks_msec();await paused_space_history();var city:=opened("houses");var old:Dictionary=city.harmony_journey.duplicate(true)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out));var began:=Time.get_ticks_msec();await paused_space_history();await deferred_space_history();var city:=opened("houses");var old:Dictionary=city.harmony_journey.duplicate(true)
 	for i in range(5):check(city.add_house(Vector2(-35+i*5,-25)).ok,"actual peak house")
 	check(Ledger.collect(city).earned==10,"five net houses pay original two point valuation")
 	var xp:int=city.cozy_progression.xp

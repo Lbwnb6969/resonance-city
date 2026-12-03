@@ -45,24 +45,26 @@ func _run()->void:
 				fit=fit and screen.encloses(button.get_global_rect())
 				above=above and button.get_global_rect().end.y<=demo.tool_buttons[tool].get_global_rect().position.y-15.
 			check(fit and above,"all contextual seals fit above tool "+str(tool)+" at "+str(resolution))
-			var legacy:Control=demo.ui_layer.get_node("Root/LegacyToolOptions")
-			check(not legacy.is_visible_in_tree(),"old forms stay hidden for tool "+str(tool))
-			if tool==7:check(demo.district_name.is_visible_in_tree() and not demo.district_name.editable,"new-district name entry stays visible and waits for actual district selection")
+			var legacy:Node=demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")
+			check(legacy==null,"LegacyToolOptions removed from scene tree for tool "+str(tool))
+			if tool==7:check(demo.district_name!=null and not demo.district_name.editable,"new-district name entry waits for actual district selection")
 			var tested:=0
 			for binding:Dictionary in dock.bindings:
 				var button:Button=binding.button
 				if button.disabled:continue
+				var key_name:=str(binding.key)
 				if binding.type=="option":
 					await click(button)
-					check(binding.source.selected==int(binding.index) and button.active,"real option seal "+str(binding.source.name)+":"+str(binding.index))
+					check(demo.tool_options.selected_index(key_name)==int(binding.index) and button.active,"real option seal "+key_name+":"+str(binding.index))
 				else:
-					var value:bool=binding.source.button_pressed
+					var value:bool=demo.tool_options.is_pressed(key_name)
 					var emissions:=[0]
-					var listener:=func(_value:bool)->void:emissions[0]+=1
-					binding.source.toggled.connect(listener)
+					var listener:=func(k:String,_v:Variant)->void:
+						if k==key_name:emissions[0]+=1
+					demo.tool_options.option_changed.connect(listener)
 					await click(button)
-					check(binding.source.button_pressed!=value and button.active==binding.source.button_pressed and emissions[0]==1,"real toggle fires once: "+str(binding.source.name))
-					binding.source.toggled.disconnect(listener)
+					check(demo.tool_options.is_pressed(key_name)!=value and button.active==demo.tool_options.is_pressed(key_name) and emissions[0]==1,"real toggle fires once: "+key_name)
+					demo.tool_options.option_changed.disconnect(listener)
 				tested+=1
 			facts[str(resolution)+"/"+str(tool)]={"options":dock.bindings.size(),"clicked":tested,"bounds":dock.bubble_rows.get_global_rect()}
 			await snapshot(str(resolution.x)+"_tool_"+str(tool))
@@ -72,7 +74,7 @@ func _run()->void:
 		await key(KEY_R)
 		check(demo.road_straight!=before,"original R shortcut still changes road mode")
 		for binding:Dictionary in demo.tactile_dock.bindings:
-			if binding.source.name=="RoadMode":check(binding.button.active==(int(binding.index)==int(demo.road_straight)),"keyboard mode and circular highlight agree")
+			if str(binding.key)=="RoadMode":check(binding.button.active==(int(binding.index)==int(demo.road_straight)),"keyboard mode and circular highlight agree")
 		demo.select_tool(0);await process_frame
 		check(not demo.tactile_dock.popup.visible,"building tool closes contextual seals")
 	check(demo.state.snapshot()==original and demo.state._undo.size()==history,"tool configuration tour keeps all authored data and history unchanged")

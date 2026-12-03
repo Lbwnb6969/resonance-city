@@ -1,6 +1,8 @@
 extends RefCounted
 ## Final frontage details inspect the finished original shell and food counter.
 static func build(r,parent:Node3D,house:Dictionary,hidden:bool=false)->void:
+	preload("res://scripts/visual/city_creation_facade_craft.gd").finish(r,parent,house)
+	preload("res://scripts/visual/city_creation_artisan_roof_facade.gd").build(r,parent,house)
 	preload("res://scripts/visual/city_creation_acoustic_shell.gd").build(r,parent,house)
 	preload("res://scripts/visual/city_creation_boathouse.gd").build(r,parent,house)
 	preload("res://scripts/visual/city_creation_upper_stoop.gd").build(r,parent,house)

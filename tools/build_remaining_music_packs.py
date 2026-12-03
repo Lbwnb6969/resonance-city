@@ -18,6 +18,8 @@ def render(song, recipe, curation):
               'recipe': {'path': local(RECIPE), 'sha256': sha(RECIPE), 'selection': recipe},
               'automatic_candidate': not complete, 'runtime_ready': False, 'listening_approved': False,
               'sparse_background_fit_confirmed': False}
+    if recipe.get('scene'):
+        common['scene'] = recipe['scene']
     if complete:
         peak = float(np.max(np.abs(master))); assert peak < .82
         manifest = {**common, 'schema': 'city_adaptive_music_v1', 'name': song['name'][:-4]+' · 完整曲（仅手选）',

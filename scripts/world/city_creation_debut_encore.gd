@@ -15,11 +15,14 @@ static func observe(life:Node3D,baseline:bool=false)->void:
 	if baseline or view.get("epoch",[])!=key:
 		view={"epoch":key,"roles":{}};baseline=true
 	var old:Dictionary=view.roles;var current:Dictionary={}
+	var published:Dictionary=city.get_meta("civic_geometry",{}).get("rows",{})
 	for house:Dictionary in city.houses:
 		if house.role not in KINDS:continue
 		var id:=str(house.id);var kind:String=KINDS[house.role]
 		var slot:=id+":"+kind
-		var ready:bool=Supply.ready(city,house) and (baseline or life.house_connected(id));current[slot]=ready
+		# Supply.pump already evaluated the same site and road connection.
+		var ready:bool=Supply.ready(city,house) if baseline else published.get(id,{}).get("ready",false)
+		current[slot]=ready
 		if baseline or not ready or bool(old.get(slot,false)) or not life.house_connected(id):continue
 		var receipt:="debut/"+id+"/"+kind
 		if int(city.harmony_journey.get("receipts",{}).get(receipt,0))>0:continue
@@ -31,8 +34,13 @@ static func observe(life:Node3D,baseline:bool=false)->void:
 		if life.wish_callback.is_valid():life.wish_callback.call(id,kind,quantity)
 	view.roles=current;city.set_meta("civic_debut",view)
 static func poll(life:Node3D,baseline:bool=false)->void:
+	var started:=Time.get_ticks_usec() if life._budget_hold else 0
 	if not baseline:Supply.pump(life)
+	var observed_at:=Time.get_ticks_usec() if started>0 else 0
 	observe(life,baseline)
+	if started>0:
+		life.budget_commit_stats.civic_pump_ms=(observed_at-started)/1000.
+		life.budget_commit_stats.civic_debut_ms=(Time.get_ticks_usec()-observed_at)/1000.
 static func copy(kind:String,quantity:int)->String:
 	return {"water":"活水已到，%d份热面包出炉。"%quantity,"tree":"良木已成林，%d件匠作已备好送往邻家。"%quantity,"bloom":"花水相伴，茶席已备好，静候街坊入座。","arcade":"廊下有了光，书院的第一幅画卷已装好。","chime":"街巷有了节拍，第一座八音盒已备好。"}.get(kind,"")
 static func progress(city:RefCounted,id:String)->int:

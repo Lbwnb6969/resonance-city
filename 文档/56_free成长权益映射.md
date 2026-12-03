@@ -118,8 +118,8 @@ collect中的重复研习倍率和Rarity.xp_multiplier也只作用于真实可�
 | 旧屋式六地标 | Signatures.available已将free基础可建与signature_unlocks历史分离；名胜目录/begin、公开preview/place、Schema20冷读已受测。free不需要经营或时代里程碑，但原历史解锁数组仍严格校验；legacy沿原资格。水车轮缘入水、舞台伸水、唯一性、固定角色/房间结构和稳定身份保持，不与四类独立地标混为一套。 |
 | 六种奖励饰色 | ArchiveRewards.finish_available已区分free六饰色基础可用与legacy原四章纪念/两项图鉴资格；State、Journal/SpatialPopover和Serializer共用。新free实际六色选择/Undo/逐色磁盘冷读、转换和原四基础色回归已受测，见53；原纪念/图鉴保持真实。压缩顶点色编码与重合配方的重建回退已修，不向获得账本补写记录。 |
 | 两个额外调式及其余规划调式 | ArchiveRewards.mode_available/validate、State.set_music_mode及Gallery已区分free基础可用与legacy原图鉴资格；只开放原gong_pentatonic/impressionist_major7两枚举。原生选择、实际core分轨mode8/9、建造短cue、量化点屋音、Undo/冷读/转换和忙碌门禁已受测，见53；未生成图鉴大奖。其余规划调式/六首母曲全调式仍按音乐批次验收，不以此子步冒充完成。 |
-| 浅阶琴键 | free在修路“更多”显式开启，不需stone_step_carillon卡/经营；真实坡段总高差至少0.65m才显示和交互，地形/实际阶面与栏杆不变。首次原城收藏后写Schema32；默认/关闭按原1m/持卡0.65m规则，旧步速权益仍由持卡控制，见[施工记录](浅阶琴键_施工记录.md)。 |
-| 九米云廊 | free现代高屋在房屋外观中显式选择九米跨度，不要求cloud_gallery卡；任一端选择仅影响合法同高对齐跨接，先收藏原城再首次写Schema31的skybridge_span v1。未选旧屋维持原7.2/旧卡9米规则；清除/Undo恢复原跨度；原章程的共享品质/生产仍由真实持卡独立控制。详见[施工记录](九米云廊_施工记录.md)，不代表居民跨廊导航已开放。 |
+| 浅阶琴键 | free在修路“更多”显式开启，不需stone_step_carillon卡/经营；真实坡段总高差至少0.65m才显示和交互，地形/实际阶面与栏杆不变。首次原城收藏后写Schema32；默认/关闭按原1m/持卡0.65m规则，旧步速权益仍由持卡控制，见[施工记录](归档/施工记录/浅阶琴键_施工记录.md)。 |
+| 九米云廊 | free现代高屋在房屋外观中显式选择九米跨度，不要求cloud_gallery卡；任一端选择仅影响合法同高对齐跨接，先收藏原城再首次写Schema31的skybridge_span v1。未选旧屋维持原7.2/旧卡9米规则；清除/Undo恢复原跨度；原章程的共享品质/生产仍由真实持卡独立控制。详见[施工记录](归档/施工记录/九米云廊_施工记录.md)，不代表居民跨廊导航已开放。 |
 | 四时代普通风貌 | CreationPolicy.can_build_era/eras/data_can_build_era已区分free可用与era_unlocks历史。保持既有开放，不重跑解锁；Eras.refresh、时代仪式及Unified旧章程不能因可用性开放补造历史。 |
 | 二阶样板与微景 | InspirationSamples.plans已将free栈桥小灯/柔和回答、田园爱奥尼长馆边柱细藤/交织回答与rank历史分离；无卡实际几何/原生F1说明、定位、显示开关/原回答播放器/磁盘冷读受测，见53。支撑撤回即撤未来资格，音乐沿原24秒乐句锁存；收起自动装饰仅隐藏模型，音乐与旧rank/rarity保持。legacy原貌不变，不推广所有桥/所有柱廊，也不把18卡全部承诺为已有免费外观。其余真实经营/纪念消费者按本表保留；新表现按54逐空间批次接续，不补造真实事件。 |
 

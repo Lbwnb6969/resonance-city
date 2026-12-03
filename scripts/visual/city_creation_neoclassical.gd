@@ -54,7 +54,7 @@ static func corner_signature(city,house:Dictionary)->Array:
 	return result
 
 static func windows(renderer, wall: Node3D, level: int, palette: Array) -> void:
-	var stone := Wall.source(palette[0].lerp(Color("ecdfc5"), .7), null, "component", Wall.Kind.STONE)
+	var stone := Wall.component(renderer, palette[0].lerp(Color("ecdfc5"), .7), Wall.Kind.STONE)
 	var glass: Material = renderer._material(Color("425b59"))
 	var height := .88 if level > 0 else .64
 	wall.set_meta("neoclassical_glass",true)
@@ -82,8 +82,8 @@ static func build(renderer, wall: Node3D, house: Dictionary, cell: Dictionary, d
 	details.set_meta("column_floors", total)
 	wall.add_child(details)
 	var stone_col: Color = palette[0].lerp(Color("e8ddbd"), .65)
-	var stone := Wall.source(stone_col, null, "component", Wall.Kind.STONE)
-	var base := Wall.source(palette[0].lerp(Color("b7ac96"), .6), null, "component", Wall.Kind.STONE)
+	var stone := Wall.component(renderer, stone_col, Wall.Kind.STONE)
+	var base := Wall.component(renderer, palette[0].lerp(Color("b7ac96"), .6), Wall.Kind.STONE)
 	if total == 1:
 		renderer._box(details, Vector3(1.80,.085,.30), Vector3(0,1.54,.06), stone)
 		if door and level==0: _portico(renderer, details, stone, stone_col)
@@ -112,13 +112,15 @@ static func build(renderer, wall: Node3D, house: Dictionary, cell: Dictionary, d
 static func _portico(renderer, details: Node3D, stone: Material, color: Color, roof:bool=true) -> void:
 	for x: float in [-.56,.56]:
 		renderer._box(details, Vector3(.24,.11,.36), Vector3(x,.19,.29), stone)
+		renderer._cylinder(details,.103,.090,.037,Vector3(x,.259,.29),stone,12).name="PorticoBaseMolding"
 		renderer._cylinder(details,.082,.064,1.02,Vector3(x,.75,.29),stone,12)
+		renderer._cylinder(details,.079,.087,.034,Vector3(x,1.226,.29),stone,12).name="PorticoCapitalCollar"
 		renderer._box(details, Vector3(.26,.09,.36), Vector3(x,1.30,.29), stone)
 		for offset: float in [-.08,.08]:
 			var volute: MeshInstance3D = renderer._cylinder(details,.045,.045,.18,Vector3(x+offset,1.27,.33),stone,10)
 			volute.rotation.x=PI*.5
 	if roof:_pediment(renderer, details, color)
-	else:renderer._box(details,Vector3(1.68,.08,.58),Vector3(0,1.37,.36),Wall.source(color,null,"component",Wall.Kind.STONE))
+	else:renderer._box(details,Vector3(1.68,.08,.58),Vector3(0,1.37,.36),Wall.component(renderer,color,Wall.Kind.STONE))
 	details.set_meta("portal_clear_width", .88)
 
 static func _pediment(renderer, parent: Node3D, color: Color) -> void:
@@ -129,11 +131,20 @@ static func _pediment(renderer, parent: Node3D, color: Color) -> void:
 	var faces := [[d,e,f],[a,c,b],[a,e,d,a,b,e],[a,f,c,a,d,f],[b,f,e,b,c,f]]
 	for i in range(faces.size()):
 		Wall.apply(renderer._triangles(parent,faces[i],color),Wall.Kind.STONE).name="PorticoPedimentFace%d"%i
-	renderer._box(parent,Vector3(1.68,.08,.58),Vector3(0,1.37,.36),Wall.source(color,null,"component",Wall.Kind.STONE))
+	renderer._box(parent,Vector3(1.68,.08,.58),Vector3(0,1.37,.36),Wall.component(renderer,color,Wall.Kind.STONE))
+	var molding := Wall.component(renderer,color.lightened(.12),Wall.Kind.STONE)
+	for side: float in [-1.,1.]:
+		var from := Vector2(side*.77,1.416)
+		var to := Vector2(0,1.671)
+		var delta := to-from
+		var mid := (from+to)*.5
+		var edge: MeshInstance3D = renderer._box(parent,Vector3(delta.length(),.038,.054),Vector3(mid.x,mid.y,.614),molding)
+		edge.rotation.z = delta.angle()
+		edge.name = "PorticoRakingCornice"
 
 static func _oriel(renderer, bay: Node3D, house: Dictionary, cell: Dictionary, stone: Material, palette: Array) -> void:
 	var glass: Material = renderer._material(Color("526d6a"))
-	var tile := Wall.source(palette[1].lerp(Color("b8694c"),.65),null,"component",Wall.Kind.TERRACOTTA)
+	var tile := Wall.component(renderer, palette[1].lerp(Color("b8694c"),.65), Wall.Kind.TERRACOTTA)
 	renderer._cylinder(bay,.12,.37,.22,Vector3(0,.31,0),stone,8).name="CarvedCorbel"
 	renderer._cylinder(bay,.35,.35,.09,Vector3(0,.46,0),stone,8)
 	var glazing:MeshInstance3D=renderer._cylinder(bay,.30,.30,.75,Vector3(0,.88,0),glass,8);glazing.name="FacetedBayGlazing";glazing.set_meta("creation_roof_window_glass",true)

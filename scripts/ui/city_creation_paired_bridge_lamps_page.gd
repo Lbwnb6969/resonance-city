@@ -14,7 +14,7 @@ func refresh()->void:
 	var city:RefCounted=demo.state;visible=city.CreationPolicy.is_free(city)
 	choice.disabled=not Plan.unlocked(city) or demo.edit_pending() or demo.gallery.busy
 	choice.set_pressed_no_signal(bool(city.creative_settings.get("presentation",{}).get("paired_bridge_lamps",false)))
-	detail.text=("新账期等级2可选。" if not Plan.unlocked(city) else "已得外观 · 暂停保留。")+"至少3.2米的石拱桥栏侧添双排灯；保留原桥头灯。可单独或随自动装饰收起。"
+	detail.text=("轻经营达到 Lv.2 后可选。" if not Plan.unlocked(city) else "已得外观 · 暂停保留。")+"至少3.2米的石拱桥栏侧添双排灯；保留原桥头灯。可单独或随自动装饰收起。"
 func change(value:bool)->void:
 	var result:=Plan.set_enabled(demo.state,value)
 	if result.ok:

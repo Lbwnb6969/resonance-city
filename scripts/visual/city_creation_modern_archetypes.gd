@@ -12,27 +12,34 @@ static func populate_roof(renderer: Node3D, node: Node3D, house: Dictionary, cel
 	var kind := roof_kind(house, cell)
 	var detail := Node3D.new();detail.name="EcoRoof_"+str(cell.id);detail.set_meta("roof_kind",kind);node.add_child(detail);node=detail
 	var stone: Material = Wall.source(p[0].darkened(0.06), null, "component", Wall.Kind.CANTILEVER)
-	var wood: Material = Wall.source(p[2].lerp(Color("b8976a"), 0.72), null, "component", Wall.Kind.STONE)
+	var wood: Material = Wall.source(p[2].lerp(Color("b8976a"), 0.72), null, "component", Wall.Kind.TIMBER)
 	var planter: Material = Wall.source(Color("b59c79"), null, "component", Wall.Kind.STONE)
+	var metal: Material = Wall.component(renderer,Color("66766d"),Wall.Kind.METAL)
 	match kind:
 		RoofKind.PERGOLA_LOUVERS:
-			# Warm timber pergola frame with 5 sunlit bioclimatic louvers + corner shrubs
+			# Rest the louvers on the rim beams and anchor the posts in metal shoes.
 			for x: float in [-0.62, 0.62]:
 				for z: float in [-0.58, 0.58]:
-					renderer._box(node, Vector3(0.06, 0.52, 0.06), Vector3(x, y + 0.42, z), wood)
+					renderer._box(node, Vector3(.075,.047,.075), Vector3(x,y+.182,z), metal).name="PergolaPostShoe"
+					renderer._box(node, Vector3(0.06, 0.52, 0.06), Vector3(x, y + 0.42, z), wood).name="PergolaPost"
 			for x: float in [-0.62, 0.62]:
 				renderer._box(node, Vector3(0.06, 0.06, 1.26), Vector3(x, y + 0.68, 0.0), wood)
-			for i in range(5):
-				var z := -0.48 + float(i) * 0.24
-				renderer._box(node, Vector3(1.34, 0.035, 0.08), Vector3(0.0, y + 0.72, z), wood)
+			for z: float in [-.58,.58]:
+				renderer._box(node,Vector3(1.24,.055,.06),Vector3(0,y+.677,z),wood).name="PergolaEndBeam"
+			for i in range(7):
+				var z := -0.54 + float(i) * 0.18
+				renderer._box(node, Vector3(1.34, 0.035, 0.061), Vector3(0.0, y + 0.72, z), wood).name="PergolaLouver"
 			for side: float in [-0.52, 0.52]:
 				renderer._box(node, Vector3(0.28, 0.14, 0.24), Vector3(side, y + 0.23, 0.52), planter)
 				_shrub(renderer,node, Vector3(side, y + 0.42, 0.52), Vector3(0.22, 0.20, 0.20), Color("628d5e"))
 		RoofKind.SKYLIGHT_ATRIUM:
 			# Raised limestone skylight curb with warm conservatory glass + asymmetric olive planter
 			for side:float in [-1.,1.]:
-				renderer._box(node, Vector3(.96,.16,.065), Vector3(-.14,y+.26,-.10+side*.38), stone)
-				renderer._box(node, Vector3(.065,.16,.76), Vector3(-.14+side*.48,y+.26,-.10), stone)
+				renderer._box(node, Vector3(.96,.18,.065), Vector3(-.14,y+.25,-.10+side*.38), stone)
+				renderer._box(node, Vector3(.065,.18,.76), Vector3(-.14+side*.48,y+.25,-.10), stone)
+				renderer._box(node,Vector3(1.01,.026,.070),Vector3(-.14,y+.352,-.10+side*.38),metal).name="SkylightFlashing"
+				renderer._box(node,Vector3(.060,.026,.69),Vector3(-.14+side*.48,y+.352,-.10),metal).name="SkylightFlashing"
+			renderer._box(node,Vector3(.024,.025,.73),Vector3(-.14,y+.357,-.10),metal).name="SkylightMullion"
 			var glass: MeshInstance3D = renderer._box(node, Vector3(0.88, 0.045, 0.70), Vector3(-0.14, y + 0.34, -0.10), stone)
 			glass.material_override = renderer.conservatory.ensure_roof_material()
 			glass.set_meta("creation_live_visual", true)

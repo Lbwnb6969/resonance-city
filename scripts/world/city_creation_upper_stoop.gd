@@ -18,7 +18,7 @@ static func eligible(house:Dictionary)->bool:
 	return not house.has("signature") and house.get("style","")!="round_tower" and house.get("architecture","") in ["","townhouse","recessed_townhouse","chalet","green_lodge","terrace"]
 static func entries(city,house:Dictionary,prepared:bool=false)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
-	if not eligible(house):return result
+	if not eligible(house) or not house.cells.any(func(c):return int(c.level)==1 and c.kind=="room"):return result
 	if not prepared:
 		for road:Dictionary in city.roads:city.road_profile(road)
 	for cell:Dictionary in house.cells:

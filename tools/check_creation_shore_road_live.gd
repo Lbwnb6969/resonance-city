@@ -54,7 +54,7 @@ func geometry(id:String,label:String)->void:
 	check(count>500 and missing==0 and maximum<.002,"entire visible paving grid, corners and round caps have touching full-width masonry "+label)
 	check(ground_missing==0,"bed burial uses the actual published ground triangles "+label)
 	var material:=bed.material_override as ShaderMaterial
-	check(material!=null and material.get_shader_parameter("micro_normal_strength")>0.,"road bed uses existing stone micro normals and contact AO")
+	check(material!=null and material.get_shader_parameter("micro_normal_strength")>0. and material.get_shader_parameter("albedo_color")==Color("b9b49b"),"paved road bed retains stone tint, micro normals and contact AO")
 	facts.get_or_add("coverage",[]).append({"kind":label,"samples":count,"missing":missing,"max_gap":maximum,"ground_missing":ground_missing,"triangles":bed.mesh.get_faces().size()/3,"failures_at":failures_at})
 func wet_regression()->void:
 	await show(OldBanks.build("straight"),Vector2(3,0),"既有石桥水孔");quiet()
@@ -94,15 +94,17 @@ func run()->void:
 		var before:Dictionary=demo.state.snapshot();var history:int=demo.state._undo.size();var signature:int
 		if kind=="straight":
 			demo.select_tool(2);await ui_click(demo.tactile_dock.road_palette.heads.RoadStyle);await ui_click(demo.tactile_dock.button_for("RoadStyle",1));await key(KEY_2);await click_world(f.points[0]);await motion(f.points[-1]);await settle()
-			check(road_tool.valid.ok and demo.town.preview.has_meta("shore_bed_signature"),"native straight-road gesture displays actual shore support")
+			var ready:=await wait_for(func():return demo.town.preview.has_meta("shore_bed_signature"))
+			check(road_tool.valid.ok and ready,"native straight-road gesture displays actual shore support")
 			signature=demo.town.preview.get_meta("shore_bed_signature",0);await capture("native_preview")
 			check(demo.state.snapshot()==before and demo.state._undo.size()==history,"native bed preview does not consume author IDs or history")
 			await click_world(f.points[-1]);await settle()
 		else:
 			var valid:Dictionary=demo.state.preview_road(f.points,"promenade","none");check(valid.ok,"actual complete candidate "+kind)
 			demo.set_process(false);demo.town.preview_road(valid.points,true,valid.width,valid.bridge,valid.style)
+			await wait_for(func():return demo.town.preview.has_meta("shore_bed_signature"))
 			signature=demo.town.preview.get_meta("shore_bed_signature",0);check(signature!=0 and demo.state.snapshot()==before,"candidate support is read-only "+kind)
-			facts.get_or_add("preview_ms",[]).append(demo.town.preview.get_meta("shore_bed_ms"));await capture(kind+"_preview")
+			facts.get_or_add("preview_ms",[]).append(demo.town.get_meta("shore_road_preview",{}).get("ms"));await capture(kind+"_preview")
 			var result:Dictionary=demo.state.add_road(f.points,"promenade","none");demo.set_process(true);demo._after_edit(result,"road");await settle();check(result.ok,"public shore road commit "+kind)
 		quiet();demo.life.set_process(false);demo.select_tool(0);await physics_frame
 		var mesh:MeshInstance3D=demo.town.road_roots[f.road_id].get_node("ShoreRoadBed")

@@ -1,5 +1,7 @@
 extends RefCounted
 ## The second household member makes, carries and installs real chimes.
+const CityStages := preload("res://scripts/world/city_creation_city_stages.gd")
+const EconomyPause := preload("res://scripts/world/city_creation_economy_pause.gd")
 const CRAFT_DURATION := 8.0
 const INSTALL_DURATION := 2.0
 const REST_DURATION := 4.0
@@ -13,6 +15,7 @@ var refund_orphans := false
 var _chime_material: StandardMaterial3D
 var _recipient_cache := {}
 var _job_profile:Dictionary={}
+var slow_jobs:Array=[]
 
 func _init(owner_life: Node3D) -> void:
 	life = owner_life
@@ -45,7 +48,7 @@ func sync() -> void:
 		var transit: Dictionary = life.state.workshop_status(str(worker.workshop_id)).transit
 		if refund_orphans and not transit.is_empty() and str(transit.home_id) != str(worker.home_id): life.state.return_craft(str(worker.workshop_id))
 		_replan(worker)
-	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return
+	if EconomyPause.paused(life.state):return
 	var ids: Array = life._roles.keys()
 	ids.sort()
 	for shop: String in ids:
@@ -147,6 +150,44 @@ func _replan(worker: Dictionary) -> void:
 	worker.route = route
 	worker.index = 0
 
+func scale_and_vitality(shop: String) -> Dictionary:
+	var scale_eff := 1.0
+	var radius_mult := 1.0
+	var scale_hint := ""
+	var scale_tier := "cottage"
+	var batch_bonus := 0
+	var capacity_bonus := 0
+	if life != null and life.state != null and life.state.CreationPolicy.is_free(life.state):
+		var sc := CityStages.evaluate_building_scale(life.state, shop, life._network)
+		if not sc.is_empty():
+			scale_tier = str(sc.get("tier", "cottage"))
+			scale_eff = float(sc.get("efficiency", 1.0))
+			radius_mult = float(sc.get("service_radius_mult", 1.0))
+			scale_hint = str(sc.get("hint", ""))
+			var satisfied := bool(sc.get("access_satisfied", true))
+			if scale_tier == "manor":
+				capacity_bonus = 4 if satisfied else 2
+				batch_bonus = 1 if satisfied else 0
+			elif scale_tier == "grand":
+				capacity_bonus = 8 if satisfied else 4
+				batch_bonus = 2 if satisfied else 0
+	var vitality_mult := 1.0
+	if life != null and life.state != null and life.social != null:
+		var shop_idx: int = life.state._house_index(shop)
+		if shop_idx >= 0:
+			var orig: Array = life.state.houses[shop_idx].origin
+			vitality_mult = life.social.building_vitality_multiplier(Vector2(float(orig[0]), float(orig[1])), life.time)
+	return {
+		"scale_tier": scale_tier,
+		"scale_efficiency": scale_eff,
+		"vitality_multiplier": vitality_mult,
+		"combined": maxf(0.5, scale_eff * vitality_mult),
+		"service_radius_mult": radius_mult,
+		"batch_bonus": batch_bonus,
+		"capacity_bonus": capacity_bonus,
+		"scale_hint": scale_hint,
+	}
+
 func _recipient(worker: Dictionary) -> String:
 	return str(_recipient_order(worker).target)
 
@@ -180,7 +221,8 @@ func _recipient_order(worker: Dictionary) -> Dictionary:
 		var pending: bool = str(life._roles[id])=="venue" and bool(life.state.festival_status(id).pending) and not festival_reserved.has(id)
 		# Daily improvements stay local; a real festival order can be carried
 		# anywhere on this connected street network, including the 80m canvas.
-		var upgrade: bool = level + int(reserved.get(id, 0)) < 3 and (origin.distance_to(_target(id)) <= life.state.craft_radius(shop) or life.state.shares_chord(shop,id,"chrono_counterpoint") or life.tram.direct(shop,id))
+		var craft_reach: float = life.state.craft_radius(shop) * float(scale_and_vitality(shop).service_radius_mult)
+		var upgrade: bool = level + int(reserved.get(id, 0)) < 3 and (origin.distance_to(_target(id)) <= craft_reach or life.state.shares_chord(shop,id,"chrono_counterpoint") or life.tram.direct(shop,id))
 		if not upgrade and not pending: continue
 		var length:=_between_length(shop,id)
 		if is_inf(length):continue
@@ -206,7 +248,7 @@ func _art_order(worker: Dictionary,kind: String="art") -> Dictionary:
 	for row: Dictionary in life.state.workshop_supply.values():
 		if row.transit.get("kind","") == kind: reserved[row.transit.target_id] = int(reserved.get(row.transit.target_id,0))+1
 	var best := ""; var best_level := 3; var best_length := INF
-	var origin:=_target(shop);var radius:float=life.state.craft_radius(shop)
+	var origin:=_target(shop);var radius:float=life.state.craft_radius(shop)*float(scale_and_vitality(shop).service_radius_mult)
 	var ids: Array = life._roles.keys(); ids.sort()
 	for id: String in ids:
 		if life._roles[id] != "residential" or not life.connected_houses.has(id): continue
@@ -227,16 +269,15 @@ func _art_order(worker: Dictionary,kind: String="art") -> Dictionary:
 	return _recipient_cache[shop]
 
 func tick(delta: float) -> void:
-	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return
-	if life.profile_tick:life.tick_profile.workshop_site=0;life.tick_profile.workshop_produce=0;life.tick_profile.workshop_callback=0
-	if life.profile_tick:life.tick_profile.workshop_slow_jobs=[]
+	if EconomyPause.paused(life.state):return
+	if life.profile_tick:life.tick_profile.workshop_site=0;life.tick_profile.workshop_produce=0;life.tick_profile.workshop_callback=0;slow_jobs.clear()
 	for worker: Dictionary in workers:
 		if life.profile_tick:_job_profile={}
 		var began:=Time.get_ticks_usec() if life.profile_tick else 0
 		var advance:bool=life.worker_lod.before(worker,delta,MOVING)
 		var lod_us:=Time.get_ticks_usec()-began if life.profile_tick else 0
 		if not advance:
-			if life.profile_tick and lod_us>1500:life.tick_profile.workshop_slow_jobs.append({"shop":worker.workshop_id,"phase":worker.phase,"total_us":lod_us,"lod_us":lod_us})
+			if life.profile_tick and lod_us>1500:slow_jobs.append({"shop":worker.workshop_id,"phase":worker.phase,"total_us":lod_us,"lod_us":lod_us})
 			continue
 		var phase := str(worker.phase)
 		if phase == "paused": continue
@@ -278,7 +319,7 @@ func tick(delta: float) -> void:
 			worker.phase = "to_workshop"
 			_replan(worker)
 		life.worker_lod.after(worker,delta)
-		if life.profile_tick and Time.get_ticks_usec()-began>1500:life.tick_profile.workshop_slow_jobs.append({"shop":worker.workshop_id,"phase":phase,"total_us":Time.get_ticks_usec()-began,"lod_us":lod_us,"detail":_job_profile.duplicate()})
+		if life.profile_tick and Time.get_ticks_usec()-began>1500:slow_jobs.append({"shop":worker.workshop_id,"phase":phase,"total_us":Time.get_ticks_usec()-began,"lod_us":lod_us,"detail":_job_profile.duplicate()})
 
 func _craft(worker: Dictionary, delta: float) -> void:
 	var shop := str(worker.workshop_id)
@@ -296,7 +337,8 @@ func _craft(worker: Dictionary, delta: float) -> void:
 		return
 	var began:=Time.get_ticks_usec() if life.profile_tick else 0
 	var bonus_remaining: float = life.state.afterglow_remaining(shop)
-	var site_speed: float = life.state.site_production_multiplier(shop)
+	var boost := scale_and_vitality(shop)
+	var site_speed: float = life.state.site_production_multiplier(shop) * float(boost.combined)
 	if life.profile_tick:life.tick_profile.workshop_site+=Time.get_ticks_usec()-began
 	var used := 0.0
 	while used < delta:
@@ -311,7 +353,14 @@ func _craft(worker: Dictionary, delta: float) -> void:
 		used += step
 		if float(worker.elapsed) < CRAFT_DURATION - 0.000001: continue
 		began=Time.get_ticks_usec() if life.profile_tick else 0
-		var produced: bool=life.state.produce_workshop_batch(shop)>0
+		var produced_qty: int = life.state.produce_workshop_batch(shop)
+		var produced: bool = produced_qty > 0
+		var extra_craft: int = int(boost.get("batch_bonus", 0))
+		if produced and extra_craft > 0:
+			var after_supply: Dictionary = life.state.workshop_status(shop)
+			var bonus_qty: int = mini(extra_craft, maxi(0, int(after_supply.capacity) - int(after_supply.stock)))
+			if bonus_qty > 0 and life.state.produce_craft(shop, bonus_qty):
+				produced_qty += bonus_qty
 		if life.profile_tick:life.tick_profile.workshop_produce+=Time.get_ticks_usec()-began
 		if not produced:return
 		life.state.grant_temperament_resonance(shop,used)
@@ -319,7 +368,7 @@ func _craft(worker: Dictionary, delta: float) -> void:
 		worker.elapsed = 0.0
 		if life.craft_callback.is_valid():
 			began=Time.get_ticks_usec() if life.profile_tick else 0
-			life.craft_callback.call("crafted", shop, "", batch)
+			life.craft_callback.call("crafted", shop, "", produced_qty)
 			if life.profile_tick:life.tick_profile.workshop_callback+=Time.get_ticks_usec()-began
 		# A fresh object is picked up on the next tick, at the actual shop.
 		began=Time.get_ticks_usec() if life.profile_tick else 0
@@ -358,8 +407,17 @@ func status(id: String) -> Dictionary:
 	var result: Dictionary = life.state.workshop_status(id).duplicate(true)
 	result.delivery_kind=str(result.transit.get("kind","upgrade"))
 	result.merge({"worker_phase":"unassigned", "worker_home_id":"", "worker_name":"", "elapsed":0.0, "duration":CRAFT_DURATION, "deliveries":0, "target_id":""})
+	var boost := scale_and_vitality(id)
 	result.afterglow_remaining = life.state.afterglow_remaining(id)
-	result.production_multiplier = life.state.production_multiplier(id)
+	result.scale_tier = str(boost.scale_tier)
+	result.scale_efficiency = float(boost.scale_efficiency)
+	result.vitality_multiplier = float(boost.vitality_multiplier)
+	result.scale_batch_bonus = int(boost.batch_bonus)
+	result.scale_capacity_bonus = int(boost.capacity_bonus)
+	result.effective_batch_size = int(result.batch_size) + int(boost.batch_bonus)
+	result.effective_capacity = int(result.capacity) + int(boost.capacity_bonus)
+	result.scale_hint = str(boost.scale_hint)
+	result.production_multiplier = life.state.production_multiplier(id) * float(boost.combined)
 	for worker: Dictionary in workers:
 		if str(worker.workshop_id) != id: continue
 		result.worker_phase = str(worker.phase)

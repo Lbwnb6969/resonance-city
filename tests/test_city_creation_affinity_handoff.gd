@@ -51,6 +51,7 @@ func run() -> void:
 	check(packet.target == .9 and packet.value > .6, "establish initial west mix")
 	packet = advance(middle, 40)
 	check(packet.target == .5 and not packet.historical_tail, "hold only the weighted west share during overlap")
+	check(packet.mixed_source_ids == WEST and packet.observing_source_ids == EAST, "current mix and the approaching contributor have distinct source lists")
 	packet = advance(east, 4)
 	check(packet.target == 0. and packet.historical_tail and packet.current_source_ids == EAST,
 		"a distinct home on the same river does not inherit observation")
@@ -74,6 +75,12 @@ func run() -> void:
 	var split := {"city":3, "source_ids":["h4"], "enclosure":.84}
 	packet = advance(split, 1)
 	check(packet.target == 0. and packet.historical_tail, "nonadditive contour does not invent a partial contribution")
+	packet = advance(facts(.6, .3, 4), 72)
+	check(packet.mixed_source_ids == ["h1","h2","shared_river"], "both admitted contributors appear when both shares are in the mix")
+	packet = advance(facts(0., .45, 4), 1)
+	check(packet.mixed_source_ids == EAST, "reduced mix drops the contributor now out of range")
+	packet = advance(facts(0., 0., 4), 1)
+	check(packet.historical_source_ids == EAST and packet.mixed_source_ids.is_empty(), "release carries only the last nonzero target sources")
 	var result := {"ok":failures.is_empty(), "checks":checks, "failures":failures, "seconds":(Time.get_ticks_msec()-began)/1000.}
 	FileAccess.open(out + "/report.json", FileAccess.WRITE).store_string(JSON.stringify(result, "\t"))
 	print("AFFINITY_HANDOFF ", JSON.stringify(result))

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Resume one road component at a time inside the existing hidden staging tree.
 const Bed=preload("res://scripts/visual/city_creation_shore_road_bed.gd")
-const LABELS=["surface","curbs","edge","stairs","earthworks","shore_bed","shore_collision","roundabouts","stepping","finish","tram","pebbles"]
+const LABELS=["surface","curbs","edge","stairs","earthworks","shore_bed","shore_collision","roundabouts","stepping","finish","era_streets","tram","pebbles"]
 static func begin(road:Dictionary,parent:Node3D)->Node3D:
 	var root:=Node3D.new();root.name=str(road.id);parent.add_child(root);return root
 static func install(r,road:Dictionary,data:Dictionary,parent:Node3D)->Node3D:
@@ -29,13 +29,20 @@ static func advance(r,road:Dictionary,data:Dictionary,root:Node3D,staged:bool=tr
 		6:Bed.collide(root,road,data.earthworks.shore_bed_mesh)
 		7:r.RoundaboutVisual.install(r,root,data.roundabouts)
 		8:r.Stepping.install(r,root,data.get("stepping_runs",[]),road)
-		9:preload("res://scripts/visual/city_creation_road_finish.gd").install(r,root,road,data)
-		10:r.TramTracks.install(r,root,data.tram)
-		11:r._update_road_pebbles(road,root)
-	if staged:
+		9:
+			r.promenade.install(r,root,data.promenade)
+			preload("res://scripts/visual/city_creation_water_ghat.gd").install(r,root,road)
+			r.Bridges.install(r,root,data.get("bridges",{"faces":[]}),road)
+		10:r.era_streets.install(r,root,data.get("era_streets",{"notes":[],"water":[],"gateways":[]}))
+		11:r.TramTracks.install(r,root,data.tram)
+		12:r._update_road_pebbles(road,root)
+	if staged and phase in [3, 4, 6, 7, 8, 9, 10]:
+		var tracked: Array = root.get_meta("_pick_bodies", [])
 		for body:StaticBody3D in root.find_children("*","StaticBody3D",true,false):
 			if not body.has_meta("pending_collision_layer"):
 				body.set_meta("pending_collision_layer",body.collision_layer);body.collision_layer=0
+				tracked.append(body)
+		root.set_meta("_pick_bodies", tracked)
 	var rows:Dictionary=r.rebuild_stats.get("road_install_stages",{});var stages:Dictionary=rows.get(str(road.id),{})
 	stages[LABELS[phase]]=(Time.get_ticks_usec()-began)/1000.;stages.total=float(stages.get("total",0.))+float(stages[LABELS[phase]])
 	rows[str(road.id)]=stages;r.rebuild_stats.road_install_stages=rows

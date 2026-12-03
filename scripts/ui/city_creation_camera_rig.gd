@@ -1,6 +1,8 @@
 extends RefCounted
 ## Perspective stroll is a view of the same editable city, never a new world.
 var strolling := false
+var ortho_camera := false
+const CREATIVE_FOV := 30.0
 var saved: Dictionary = {}
 var postcard_busy := false
 var last_postcard := ""
@@ -14,12 +16,33 @@ func collection_view(demo:Node3D)->Dictionary:
 	# A street-level look can tilt beyond the authored overview camera range.
 	# Collections reopen the creative view kept when entering the stroll.
 	var at:Vector3=saved.focus if strolling and not saved.is_empty() else demo.focus
-	return {"focus":[at.x,at.y,at.z],"yaw":saved.yaw if strolling and not saved.is_empty() else demo.yaw,"pitch":saved.pitch if strolling and not saved.is_empty() else demo.pitch,"zoom":saved.zoom if strolling and not saved.is_empty() else demo.zoom,"evening":demo.evening,"light_phase":demo.light_phase}
+	var raw_pitch:float=float(saved.pitch if strolling and not saved.is_empty() else demo.pitch)
+	var raw_zoom:float=float(saved.zoom if strolling and not saved.is_empty() else demo.zoom)
+	return {"focus":[at.x,at.y,at.z],"yaw":saved.yaw if strolling and not saved.is_empty() else demo.yaw,"pitch":clampf(raw_pitch,0.38,1.32),"zoom":clampf(raw_zoom,9.0,95.0),"evening":demo.evening,"light_phase":demo.light_phase}
 
 static func orthographic_distance(zoom:float,pitch:float)->float:
 	# At the lowest supported pitch the bottom viewport ray must still start
 	# above the ground. A fixed zoom multiplier cuts the valley at the near plane.
 	return maxf(maxf(42.,zoom*1.1),zoom*.5*cos(pitch)/sin(pitch)+12.)
+
+static func perspective_distance(zoom:float,fov_deg:float=CREATIVE_FOV)->float:
+	# Match vertical framing at focus to `zoom` while preserving genuine 3D parallax & depth.
+	var half_tan := tan(deg_to_rad(fov_deg) * 0.5)
+	return clampf(zoom / maxf(2.0 * half_tan, 0.1), 8.0, 210.0)
+
+func apply_creative_projection(demo: Node3D) -> void:
+	if ortho_camera:
+		demo.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	else:
+		demo.camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		demo.camera.fov = CREATIVE_FOV
+
+func toggle_projection(demo: Node3D) -> void:
+	ortho_camera = not ortho_camera
+	if not strolling and bench_view.seat_id.is_empty():
+		apply_creative_projection(demo)
+		demo._update_camera()
+	demo._message("已切换至「正交蓝图视角」" if ortho_camera else "已切换至「3D 立体透视视角」")
 
 func toggle(demo: Node3D) -> void:
 	if not bench_view.seat_id.is_empty():bench_view.leave(demo);return
@@ -31,13 +54,13 @@ func toggle(demo: Node3D) -> void:
 		demo.focus.y = demo.state.street_height(Vector2(demo.focus.x,demo.focus.z)) + 1.2
 		demo.camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 		demo.camera.fov = 48.0
-		demo._message("街头漫步：WASD 行走 · 右键转头 · 点工坊/奇观听独奏 · F12 拍照 · V 返回")
+		demo._message("已进入街头漫步 · WASD 缓行 · 右键环顾")
 	else:
 		demo.focus = saved.focus
 		demo.yaw = saved.yaw
 		demo.pitch = saved.pitch
 		demo.zoom = saved.zoom
-		demo.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		apply_creative_projection(demo)
 		demo._message("回到河湾创作视角。")
 	demo._update_camera()
 	if demo.tactile_dock!=null:demo.tactile_dock.refresh()
@@ -80,4 +103,7 @@ func capture(demo: Node3D) -> void:
 	if result == OK:
 		last_postcard = ProjectSettings.globalize_path(path)
 		demo._message(demo.Copy.POSTCARD_SAVED_TOAST)
+		var preview: Node = demo.get_meta("postcard_preview") if demo.has_meta("postcard_preview") else null
+		if preview != null and preview.has_method("show_keepsake"):
+			preview.show_keepsake(image, last_postcard)
 	else: demo._message("明信片保存失败："+error_string(result))

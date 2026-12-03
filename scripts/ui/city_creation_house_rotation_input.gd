@@ -34,7 +34,30 @@ func handle(event:InputEvent)->bool:
 	if demo.get_viewport().gui_get_focus_owner() is LineEdit or demo.get_viewport().gui_get_focus_owner() is TextEdit:return false
 	if demo.house_drawing or demo.road_drawing or demo.vegetation_drawing or demo.water_drawing or demo.district_drawing or demo.district_link_drawing or demo.orbiting or demo.panning or (demo.terrain_brush!=null and demo.terrain_brush.drawing):return false
 	var id:=selected()
-	if id.is_empty() or demo.edit_pending():return false
+	if id.is_empty():
+		if demo.tool == 0 and not demo.edit_pending():
+			if event.keycode in [KEY_Q, KEY_E]:
+				var cur_yaw := float(demo.get_meta("prebuild_door_yaw", 0.0))
+				var step := PI * 0.5 * (1.0 if event.keycode == KEY_E else -1.0)
+				var next_yaw := wrapf(snappedf(cur_yaw + step, PI * 0.5), -PI, PI)
+				if absf(next_yaw - PI) < 0.01: next_yaw = -PI
+				demo.set_meta("prebuild_door_yaw", next_yaw)
+				demo.set_meta("prebuild_door_manual", true)
+				demo.preview_key = ""
+				var dirs := ["南", "东", "北", "西"]
+				var idx := posmod(roundi(next_yaw / (PI * 0.5)), 4)
+				demo._message("建前预设大门朝向：%s（Q/E 切换 · R 恢复自动朝路）" % dirs[idx])
+				preload("res://scripts/audio/city_creation_musical_feedback.gd").play(demo.music, "house_rotate", Vector2(demo.focus.x, demo.focus.z), 0.75)
+				return true
+			elif event.keycode == KEY_R:
+				var was_manual := bool(demo.get_meta("prebuild_door_manual", false))
+				demo.set_meta("prebuild_door_manual", false)
+				demo.preview_key = ""
+				demo._message("建前大门朝向已恢复自动朝向附近道路" if was_manual else "当前已是自动朝向附近道路（按 Q/E 手动切换）")
+				preload("res://scripts/audio/city_creation_musical_feedback.gd").play(demo.music, "house_rotate", Vector2(demo.focus.x, demo.focus.z), 0.55)
+				return true
+		return false
+	if demo.edit_pending():return false
 	var index:int=demo.state._house_index(id)
 	if index<0:return false
 	var house:Dictionary=demo.state.houses[index]
@@ -51,7 +74,10 @@ func preview()->void:
 	hint.text="%.1f° · 移动鼠标转向 · 单击 / R 确定 · Esc 取消"%rad_to_deg(angle)
 	if not validity.ok:hint.text+="\n"+str(validity.message)
 	hint.modulate=Color.WHITE if validity.ok else Color("ffb49a")
-	hint.size=Vector2(620,60);hint.position=Vector2((demo.get_viewport().get_visible_rect().size.x-620)*.5,105);hint.show()
+	var view_w: float = demo.get_viewport().get_visible_rect().size.x
+	var hint_w := minf(620.0, maxf(240.0, view_w - 40.0))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.size=Vector2(hint_w,60.);hint.position=Vector2((view_w-hint_w)*.5,105.);hint.show()
 func finish(commit:bool)->void:
 	if commit and not validity.ok:demo._message(str(validity.message));return
 	var id:=target
@@ -71,7 +97,7 @@ func road_point(hit:Dictionary)->Variant:
 	if body==null or not body.has_meta("house_id"):return null
 	var house:Dictionary=demo.town._house_record(str(body.get_meta("house_id")))
 	if house.is_empty() or not Rotation.Frame.transformed(house):return null
-	var cell:Dictionary=body.get_meta("cell");var normal:Vector3=Rotation.Frame.design_normal(house,hit.normal,cell)
+	var cell:Dictionary=hit.get("cell", body.get_meta("cell"));var normal:Vector3=Rotation.Frame.design_normal(house,hit.normal,cell)
 	if int(cell.level)!=0 or cell.kind!="room" or absf(normal.y)>=.45:return demo._ground_at(demo.pointer)
 	var side:=Vector2i(1 if normal.x>0 else -1,0) if absf(normal.x)>absf(normal.z) else Vector2i(0,1 if normal.z>0 else -1)
 	var center:=Rotation.Frame.center(house,cell);var point:Vector3=hit.position

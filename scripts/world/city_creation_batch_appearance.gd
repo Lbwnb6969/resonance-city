@@ -10,9 +10,14 @@ static func appearance(house:Dictionary)->Dictionary:
 	for key:String in FIELDS:
 		if house.has(key):result[key]=house[key].duplicate(true) if house[key] is Dictionary else house[key]
 	return result
-static func change(city,id:String,operation:Dictionary)->Dictionary:
+static func change(city,id:String,operation:Dictionary,order_idx:int=0)->Dictionary:
 	match operation.kind:
 		"palette":return city.set_house_palette(id,int(operation.value))
+		"stagger_palette":
+			var rhythm:Array[int]=[0,2,3,1]
+			return city.set_house_palette(id,rhythm[order_idx%rhythm.size()])
+		"swiss_alpine":
+			return preload("res://scripts/ui/city_creation_artisan_swatches.gd").apply_swiss_to_house(city,id,order_idx)
 		"era":return city.set_house_era(id,str(operation.value))
 		"style":return city.set_house_style(id,str(operation.value))
 		"architecture":return city.set_house_architecture(id,str(operation.value))
@@ -25,12 +30,13 @@ static func change(city,id:String,operation:Dictionary)->Dictionary:
 static func plan(city,ids:Array,operation:Dictionary,protect:bool=true)->Dictionary:
 	var draft:=State.new();draft.restore(city.snapshot())
 	var result:={"context":[city.get_instance_id(),city.revision],"operation":operation.duplicate(),"city":draft,"changed":[],"protected":[],"skipped":[]}
+	var order_idx:=0
 	for id:String in ids:
 		var index:int=city._house_index(id)
 		if index<0:continue
 		var house:Dictionary=city.houses[index]
 		if house.has("signature") or protect and custom(house):result.protected.append(id);continue
-		var previous:=appearance(draft.houses[index]);var outcome:=change(draft,id,operation)
+		var previous:=appearance(draft.houses[index]);var outcome:=change(draft,id,operation,order_idx);order_idx+=1
 		if not outcome.ok:result.skipped.append({"id":id,"reason":outcome.get("message","此屋尚未适配")})
 		elif appearance(draft.houses[index])!=previous:result.changed.append(id)
 	return result
@@ -45,5 +51,5 @@ static func apply(city,plan:Dictionary)->Dictionary:
 			else:target.erase(key)
 	city._commit(before,"成组修改%d栋房屋外观"%plan.changed.size())
 	var result:={"ok":true,"message":"已为%d栋房屋换上外观"%plan.changed.size(),"house_ids":plan.changed.duplicate()}
-	if plan.operation.kind=="palette":result.appearance_house_ids=plan.changed.duplicate()
+	if plan.operation.kind in ["palette","stagger_palette","swiss_alpine"]:result.appearance_house_ids=plan.changed.duplicate()
 	return result

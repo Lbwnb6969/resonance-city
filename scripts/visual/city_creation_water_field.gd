@@ -63,10 +63,62 @@ func _prepare_initial() -> void:
 	_previous = _records()
 	_previous_hashes = _record_hashes(_previous)
 	_rebuild_bins()
-	image = Image.create(WIDTH, HEIGHT, false, Image.FORMAT_RF)
-	for y in range(HEIGHT):
-		for x in range(WIDTH):
-			image.set_pixel(x, y, Color(_distance(pixel_world(Vector2i(x, y))), 0.0, 0.0, 1.0))
+	var ox := FIELD_RECT.position.x
+	var oy := FIELD_RECT.position.y
+	var px := PIXEL_SIZE.x
+	var py := PIXEL_SIZE.y
+	var has_waters: bool = not _state.get("waters").is_empty()
+	var bands := 8
+	var band_rows := ceili(float(HEIGHT) / float(bands))
+	var band_bytes: Array = []
+	band_bytes.resize(bands)
+	var band_fn := func(bi: int) -> void:
+		var y0 := bi * band_rows
+		var y1 := mini(HEIGHT, y0 + band_rows)
+		if y0 >= y1:
+			band_bytes[bi] = PackedByteArray()
+			return
+		var local_buf := PackedFloat32Array()
+		local_buf.resize((y1 - y0) * WIDTH)
+		if not has_waters:
+			for y in range(y0, y1):
+				var wy := oy + (float(y) + 0.5) * py
+				var rx := 3.0 + sin(wy * 0.17) * 0.52
+				var row_off := (y - y0) * WIDTH
+				for x in range(WIDTH):
+					var wx := ox + (float(x) + 0.5) * px
+					local_buf[row_off + x] = clampf(absf(wx - rx) - 2.3, -DISTANCE_LIMIT, DISTANCE_LIMIT)
+		else:
+			for y in range(y0, y1):
+				var wy := oy + (float(y) + 0.5) * py
+				var rx := 3.0 + sin(wy * 0.17) * 0.52
+				var by := clampi(floori((wy - oy) / BIN_SIZE), 0, BIN_ROWS - 1)
+				var bin_row := by * BIN_COLUMNS
+				var row_off := (y - y0) * WIDTH
+				for x in range(WIDTH):
+					var wx := ox + (float(x) + 0.5) * px
+					var distance := absf(wx - rx) - 2.3
+					var bx := clampi(floori((wx - ox) / BIN_SIZE), 0, BIN_COLUMNS - 1)
+					var caps: Array[Capsule] = _bins[bin_row + bx].capsules
+					if not caps.is_empty():
+						var at := Vector2(wx, wy)
+						for capsule: Capsule in caps:
+							var d: float
+							if capsule.length_squared > 0.000001:
+								var ab := capsule.b - capsule.a
+								var t := clampf((at - capsule.a).dot(ab) / capsule.length_squared, 0.0, 1.0)
+								d = at.distance_to(capsule.a + ab * t)
+							else:
+								d = at.distance_to(capsule.a)
+							distance = minf(distance, d - capsule.radius)
+					local_buf[row_off + x] = clampf(distance, -DISTANCE_LIMIT, DISTANCE_LIMIT)
+		band_bytes[bi] = local_buf.to_byte_array()
+	var gid := WorkerThreadPool.add_group_task(band_fn, bands, 1, true, "WaterFieldInit")
+	WorkerThreadPool.wait_for_group_task_completion(gid)
+	var all_bytes := PackedByteArray()
+	for bb: PackedByteArray in band_bytes:
+		if not bb.is_empty(): all_bytes.append_array(bb)
+	image = Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_RF, all_bytes)
 	var regions:Array[Rect2i]=[];tiled.prepare(image,regions)
 	changed=true
 	_diagnostics = {"changed": true, "texels_changed": WIDTH * HEIGHT, "texels_recomputed": WIDTH * HEIGHT, "elapsed_ms": 0.0}

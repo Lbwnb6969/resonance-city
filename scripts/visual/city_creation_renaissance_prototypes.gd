@@ -37,8 +37,13 @@ static func _lookout(r,node:Node3D,stone:Material,tile:Material)->void:
 	r._box(node,Vector3(1.27,.10,1.27),Vector3(0,.12,0),stone).name="RetreatedLookoutFloor"
 	for x:float in [-.52,.52]:
 		for z:float in [-.52,.52]:
+			r._box(node,Vector3(.125,.045,.125),Vector3(x,.194,z),stone).name="LookoutColumnPlinth"
 			r._cylinder(node,.065,.048,.96,Vector3(x,.65,z),stone,10).name="OpenLoggiaColumn"
 			r._box(node,Vector3(.18,.07,.18),Vector3(x,1.14,z),stone)
 	for at:Vector3 in [Vector3(0,1.19,-.55),Vector3(0,1.19,.55)]:r._box(node,Vector3(1.3,.13,.17),at,stone)
 	for at:Vector3 in [Vector3(-.55,1.19,0),Vector3(.55,1.19,0)]:r._box(node,Vector3(.17,.13,1.3),at,stone)
 	_hip(r,node,1.48,1.48,1.27,1.77,tile)
+	var edge:Material=Parts.material(r,Color("96583f"),Parts.Wall.Kind.TERRACOTTA)
+	for x:float in [-.738,.738]:
+		for z:float in [-.738,.738]:
+			Parts.beam(r,node,Vector3(x,1.275,z),Vector3(0,1.775,0),.037,edge)

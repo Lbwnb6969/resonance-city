@@ -1,8 +1,9 @@
 extends RefCounted
 ## One temporary visual mask. Scan active polygon edges, never terrain cells.
 const ShaderSource=preload("res://scripts/visual/shaders/creation_road_draft.gdshader")
-const PIXEL:=.04
+const PIXEL:=.12
 const BLOCK:=4.0
+const MAX_DIM:=320
 var rect: Rect2
 var image: Image
 var texture: ImageTexture
@@ -33,7 +34,8 @@ func update(renderer,points: Array[Vector2],width: float)->void:
 	var origin:=Vector2(floorf(bounds.position.x/BLOCK),floorf(bounds.position.y/BLOCK))*BLOCK
 	var end_at:=Vector2(ceilf(bounds.end.x/BLOCK),ceilf(bounds.end.y/BLOCK))*BLOCK
 	rect=Rect2(origin,end_at-origin)
-	var dimensions:=Vector2i(roundi(rect.size.x/PIXEL),roundi(rect.size.y/PIXEL))
+	var px := maxf(PIXEL, maxf(rect.size.x, rect.size.y) / float(MAX_DIM))
+	var dimensions:=Vector2i(maxi(4, roundi(rect.size.x/px)), maxi(4, roundi(rect.size.y/px)))
 	var resized: bool=image==null or image.get_size()!=dimensions
 	if resized:image=Image.create(dimensions.x,dimensions.y,false,Image.FORMAT_R8)
 	image.fill(Color.BLACK)
@@ -44,13 +46,13 @@ func update(renderer,points: Array[Vector2],width: float)->void:
 			var a:=contour[i];var b:=contour[(i+1)%contour.size()]
 			if a.y>b.y:var swap:=a;a=b;b=swap
 			if b.y-a.y<.000001:continue
-			var start:=clampi(ceili((a.y-rect.position.y)/PIXEL-.5),0,dimensions.y)
-			var end:=clampi(ceili((b.y-rect.position.y)/PIXEL-.5),0,dimensions.y)
+			var start:=clampi(ceili((a.y-rect.position.y)/px-.5),0,dimensions.y)
+			var end:=clampi(ceili((b.y-rect.position.y)/px-.5),0,dimensions.y)
 			if start>=end:continue
 			var slope: float=(b.x-a.x)/(b.y-a.y)
-			var x: float=a.x+(rect.position.y+(start+.5)*PIXEL-a.y)*slope
+			var x: float=a.x+(rect.position.y+(start+.5)*px-a.y)*slope
 			if not buckets.has(start):buckets[start]=[]
-			buckets[start].append(Vector4(x,slope*PIXEL,end,contour_groups[contour_index]))
+			buckets[start].append(Vector4(x,slope*px,end,contour_groups[contour_index]))
 			first_row=mini(first_row,start);last_row=maxi(last_row,end)
 	var active: Array[Vector4]=[]
 	for row in range(first_row,last_row):
@@ -66,8 +68,8 @@ func update(renderer,points: Array[Vector2],width: float)->void:
 		for crossings:Array in groups.values():
 			crossings.sort()
 			for i:int in range(0,crossings.size()-1,2):
-				var x0:=clampi(ceili((crossings[i]-rect.position.x)/PIXEL-.5),0,dimensions.x)
-				var x1:=clampi(ceili((crossings[i+1]-rect.position.x)/PIXEL-.5),0,dimensions.x)
+				var x0:=clampi(ceili((crossings[i]-rect.position.x)/px-.5),0,dimensions.x)
+				var x1:=clampi(ceili((crossings[i+1]-rect.position.x)/px-.5),0,dimensions.x)
 				if x1>x0:image.fill_rect(Rect2i(x0,row,x1-x0,1),Color.WHITE)
 		for i in range(active.size()):active[i].x+=active[i].y
 	if texture==null:

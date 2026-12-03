@@ -12,6 +12,7 @@ static func build(r,parent:Node3D,house:Dictionary,palette:Array)->void:
 	var node:=Node3D.new();node.name="GableTrim_"+key;parent.add_child(node);var records:Array=[];var seed_value:int=Choice.record(house,"gable_trim").seed
 	var material:=Wall.component(r,palette[2],Wall.Kind.TIMBER) if key=="timber_verge" else Wall.component(r,palette[0].lightened(.045),Wall.Kind.STONE)
 	var surfaces:Array=parent.get_meta("gable_trim_surfaces",[])
+	var peaks:Dictionary={}
 	if surfaces.is_empty():surfaces=simple_parts(parent,house)
 	for patch:Dictionary in surfaces:
 		var outward:=Vector3(patch.side.x,0,patch.side.y)
@@ -25,10 +26,15 @@ static func build(r,parent:Node3D,house:Dictionary,palette:Array)->void:
 			for i in range(1,xs.size()):
 				var a:Vector3=top[xs[i-1]]+outward*.055-Vector3.UP*.032;var b:Vector3=top[xs[i]]+outward*.055-Vector3.UP*.032
 				add(r,node,house,patch,a,b,.065 if key=="timber_verge" else .075,material,records,"verge")
+			if key=="timber_verge" and xs.size()>=3:
+				for i in range(1,xs.size()-1):
+					var peak:Vector3=top[xs[i]]
+					if peak.y<=maxf(top[xs[i-1]].y,top[xs[i+1]].y)+.015 or peaks.has(peak):continue
+					peaks[peak]=true
+					var at:=peak+outward*.068
+					add(r,node,house,patch,at-Vector3.UP*.075,at+Vector3.UP*.043,.057,material,records,"ridge_finial")
 		else:
-			var points:Array[Vector3]=[]
-			for p:Vector3 in patch.vertices:
-				if absf(p.y-float(patch.base_y))<.0001 and not points.has(p):points.append(p)
+			var points := fascia_edge(patch)
 			if points.size()!=2:continue
 			var a:=points[0]+outward*.032-Vector3.UP*.045;var b:=points[1]+outward*.032-Vector3.UP*.045
 			add(r,node,house,patch,a,b,.07 if key=="timber_verge" else .10,material,records,"eave")
@@ -48,6 +54,11 @@ static func build(r,parent:Node3D,house:Dictionary,palette:Array)->void:
 				if str(cell.id)==cell_id:body.set_meta("cell",cell.duplicate(true));break
 		var shape:=ConcavePolygonShape3D.new();shape.backface_collision=true;shape.set_faces(mesh.mesh.get_faces());var collider:=CollisionShape3D.new();collider.shape=shape;collider.transform=node.global_transform.affine_inverse()*mesh.global_transform;bodies[cell_id].add_child(collider)
 	parent.set_meta("gable_trim",{"version":1,"id":key,"active":true,"parts":records,"seed":seed_value})
+static func fascia_edge(patch: Dictionary) -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	for p: Vector3 in patch.vertices:
+		if absf(p.y-float(patch.base_y))<.0001 and not points.has(p): points.append(p)
+	return points
 static func add(r,parent:Node3D,house:Dictionary,patch:Dictionary,a:Vector3,b:Vector3,width:float,material:Material,records:Array,kind:String)->void:
 	if a.distance_to(b)<.0001 or not clear(r.state,house,a,b,width):return
 	var mesh:MeshInstance3D=r._box(parent,Vector3(width,width,a.distance_to(b)+.004),(a+b)*.5,material);mesh.name="GableTrim_"+kind;mesh.set_meta("trim_cell_id",str(patch.cell_id));mesh.look_at(parent.to_global(b),Vector3.RIGHT if absf((b-a).normalized().dot(Vector3.UP))>.999 else Vector3.UP);mesh.visibility_range_end=64.

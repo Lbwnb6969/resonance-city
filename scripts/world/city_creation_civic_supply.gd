@@ -24,32 +24,44 @@ static func ready(city:RefCounted,house:Dictionary)->bool:
 	return false
 static func bind(life:Node3D)->void:
 	var city:RefCounted=life.state
-	var key:=[city.revision,city._wish_epoch,life._network.get_instance_id() if life._network!=null else 0]
+	var key:=_binding_key(life)
 	if city.get_meta("civic_geometry",{}).get("key",[])==key:return
+	var started:=Time.get_ticks_usec() if life._budget_hold else 0
+	publish(life,derive(city,life._network,life.connected_houses))
+	if started>0:life.budget_commit_stats.civic_bind_ms=(Time.get_ticks_usec()-started)/1000.
+
+static func _binding_key(life:Node3D)->Array:
+	return [life.state.revision,life.state._wish_epoch,life._network.get_instance_id() if life._network!=null else 0]
+
+static func publish(life:Node3D,rows:Dictionary)->void:
+	var city:RefCounted=life.state
+	city.set_meta("civic_geometry",{"key":_binding_key(life),"revision":city.revision,"epoch":city._wish_epoch,"rows":rows})
+
+static func derive(city:RefCounted,network:RefCounted,connected:Dictionary)->Dictionary:
 	var rows:Dictionary={};var houses:Dictionary={};var clocks:Array=[]
 	for house:Dictionary in city.houses:
 		var id:=str(house.id)
 		if str(house.role) not in ROLES:continue
 		houses[id]=house
-		rows[id]={"ready":life.connected_houses.has(id) and ready(city,house),"providers":[],"customers":[],"clock":false}
+		rows[id]={"ready":connected.has(id) and ready(city,house),"providers":[],"customers":[],"clock":false}
 		if rows[id].ready and house.role=="clockmaker":clocks.append(id)
 	for id:String in rows:
 		if not rows[id].ready:continue
-		var at:=Vector2(houses[id].origin[0],houses[id].origin[1]);var port:=str(life.connected_houses[id])
+		var at:=Vector2(houses[id].origin[0],houses[id].origin[1]);var port:=str(connected[id])
 		for clock:String in clocks:
 			if clock==id:continue
 			var point:=Vector2(houses[clock].origin[0],houses[clock].origin[1])
-			if at.distance_to(point)<=14. and life._network.component_of.get(port,"")==life._network.component_of.get(str(life.connected_houses[clock]),"!"):rows[id].clock=true
+			if at.distance_to(point)<=14. and network.component_of.get(port,"")==network.component_of.get(str(connected[clock]),"!"):rows[id].clock=true
 		var provider_role:String={"garden_cafe":"bakery","atelier":"workshop"}.get(str(houses[id].role),"")
 		if provider_role.is_empty():continue
 		for source:String in rows:
 			if not rows[source].ready or houses[source].role!=provider_role:continue
 			if at.distance_to(Vector2(houses[source].origin[0],houses[source].origin[1]))>12.:continue
-			var length:float=life._network.route_length(str(life.connected_houses[source]),port)
+			var length:float=network.route_length(str(connected[source]),port)
 			if length>12.:continue
 			rows[id].providers.append(source);rows[source].customers.append(id)
 		rows[id].providers.sort()
-	city.set_meta("civic_geometry",{"key":key,"revision":city.revision,"epoch":city._wish_epoch,"rows":rows})
+	return rows
 static func status(city:RefCounted,id:String)->Dictionary:
 	var view:Dictionary=city.get_meta("civic_geometry",{})
 	var row:Dictionary=view.get("rows",{}).get(id,{}) if view.get("revision",-1)==city.revision and view.get("epoch",-1)==city._wish_epoch else {}

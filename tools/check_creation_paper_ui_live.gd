@@ -56,8 +56,8 @@ func options_fit()->void:
 	var screen:=Rect2(Vector2.ZERO,Vector2(root.size))
 	for row:Control in [demo.tactile_dock.bubble_rows,demo.tactile_dock.nature_row]:
 		if row.is_visible_in_tree():check(screen.encloses(row.get_global_rect()),"current option row fits at "+str(root.size)+": "+str(row.name))
-	var legacy:Control=demo.ui_layer.get_node("Root/LegacyToolOptions")
-	check(not legacy.is_visible_in_tree() and visible_native_options(demo.ui_layer)==0,"actual context has no visible native dropdown or fixed legacy drawer")
+	var legacy:Node=demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")
+	check(legacy==null and visible_native_options(demo.ui_layer)==0,"actual context has no LegacyToolOptions or visible native dropdown")
 
 func visible_native_options(node:Node)->int:
 	var count:=1 if node is OptionButton and node.is_visible_in_tree() else 0
@@ -165,50 +165,38 @@ func _run() -> void:
 	check(not demo.toast.text.contains(demo.camera_rig.last_postcard) and demo.sundial_hud.postcard.tooltip_text.contains(demo.camera_rig.last_postcard),"postcard success stays compact while the real save destination remains discoverable on the camera seal")
 	await core_tools()
 	demo.select_tool(2);await process_frame;await image("02_道路气泡")
-	var legacy:Control=demo.ui_layer.get_node("Root/LegacyToolOptions")
+	var legacy:Node=demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")
 	var bubbles:Control=demo.ui_layer.get_node("Root/ToolBubbles")
-	check(bubbles.visible and not legacy.is_visible_in_tree() and not demo.road_panel.is_visible_in_tree(),"tool options move from visible right drawers into contextual bubbles")
-	var promenade_button:Button
-	for binding:Dictionary in demo.tactile_dock.bindings:
-		if binding.type=="option" and binding.source==demo.road_panel.find_child("RoadStyle",true,false) and int(binding.index)==1:promenade_button=binding.button
-	check(promenade_button!=null and demo.tactile_dock.button_for("RoadMode",1)!=null and demo.tactile_dock.button_for("RoadSize",3)!=null,"road mode, street finishes, widths and roundabout have contextual seals")
+	check(bubbles.visible and legacy==null,"tool options live purely in ToolOptionsStore and contextual bubbles")
+	demo.tactile_dock.road_palette.toggle("RoadStyle");await process_frame
+	var promenade_button:Button=demo.tactile_dock.button_for("RoadStyle",1)
+	check(promenade_button!=null,"road street finishes have contextual seals")
 	if promenade_button!=null:await click(promenade_button.get_global_rect().get_center())
-	check(demo.road_style=="promenade" and demo.road_panel.find_child("RoadStyle",true,false).selected==1 and promenade_button.active,"road seal changes the original road style state and highlights its selection")
-	for index:int in [3,5,6,7,8]:
+	check(demo.road_style=="promenade" and demo.tool_options.selected_index("RoadStyle")==1,"road seal changes the original road style state via ToolOptionsStore")
+	for index:int in [3,5,6,8]:
 		demo.select_tool(index);await settle();options_fit()
 		for binding:Dictionary in demo.tactile_dock.bindings:
-			check(binding.button.is_visible_in_tree(),"legacy callback has a visible contextual replacement: "+str(binding.source.name))
+			check(binding.button.is_visible_in_tree(),"ToolOptionsStore key has a visible contextual seal: "+str(binding.key))
 
 	demo.select_tool(5);await process_frame
-	var cypress:Button
-	for binding:Dictionary in demo.tactile_dock.bindings:
-		if binding.type=="option" and binding.source.name=="Species" and int(binding.index)==1:cypress=binding.button
+	var cypress:Button=demo.tactile_dock.button_for("Species",1)
 	if cypress!=null:await click(cypress.get_global_rect().get_center())
-	check(demo.vegetation_kind=="cypress","vegetation seal routes through the existing species change callback")
+	check(demo.vegetation_kind=="cypress","vegetation seal routes through ToolOptionsStore species callback")
 	demo.select_tool(6);await process_frame
-	var channel:Button
-	for binding:Dictionary in demo.tactile_dock.bindings:
-		if binding.type=="option" and binding.source.name=="WaterMode" and int(binding.index)==1:channel=binding.button
+	var channel:Button=demo.tactile_dock.button_for("WaterMode",1)
 	if channel!=null:await click(channel.get_global_rect().get_center())
-	check(demo.water_kind=="channel","water seal routes through the existing water mode callback")
+	check(demo.water_kind=="channel","water seal routes through ToolOptionsStore water mode callback")
 	demo.select_tool(3);await process_frame
-	var whole_building:Button
-	for binding:Dictionary in demo.tactile_dock.bindings:
-		if binding.type=="option" and binding.source.name=="RemovalMode" and int(binding.index)==1:whole_building=binding.button
+	var whole_building:Button=demo.tactile_dock.button_for("RemovalMode",1)
 	if whole_building!=null:await click(whole_building.get_global_rect().get_center())
-	check(demo.remove_whole,"removal seal updates the original whole-building mode")
+	check(demo.remove_whole,"removal seal updates whole-building mode via ToolOptionsStore")
 	demo.select_tool(8);await process_frame
-	var rocky:Button
-	for binding:Dictionary in demo.tactile_dock.bindings:
-		if binding.type=="option" and binding.source.name=="TerrainMode" and int(binding.index)==3:rocky=binding.button
-	if rocky!=null:await click(rocky.get_global_rect().get_center())
-	check(demo.terrain_brush.mode=="rock" and demo.terrain_brush.radius==2.0,"terrain seal routes through the original mode and radius coupling")
+	var plateau:Button=demo.tactile_dock.button_for("TerrainMode",3)
+	if plateau!=null:await click(plateau.get_global_rect().get_center())
+	check(demo.terrain_brush.mode=="plateau" and demo.terrain_brush.radius==3.5,"terrain seal routes through ToolOptionsStore mode and radius coupling")
 	demo.select_tool(7);await process_frame
-	var deep_music:Button
-	for binding:Dictionary in demo.tactile_dock.bindings:
-		if binding.type=="option" and binding.source.name=="DistrictStyle" and int(binding.index)==1:deep_music=binding.button
-	if deep_music!=null:await click(deep_music.get_global_rect().get_center())
-	check(demo.district_style=="deep","district seal updates its original musical style selection")
+	demo.tool_options.select("DistrictStyle",1)
+	check(demo.district_style=="deep","district option updates musical style via ToolOptionsStore")
 	await key(KEY_F1);check(demo.guide.visible(),"F1 opens imported guide")
 	for index in range(4):
 		await click(demo.guide.tabs.global_position+demo.guide.tabs.get_tab_rect(index).get_center())

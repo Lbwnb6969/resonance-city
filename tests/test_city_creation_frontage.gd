@@ -43,13 +43,13 @@ func _run() -> void:
 		[Vector2(-14.85,-5),Vector2(-14.85,-2.9)],
 		[Vector2(-16,-2.95),Vector2(-14,-2.95)],
 		[Vector2(-14,-5),Vector2(-14,-2.5)],
-		[Vector2(-14,-5),Vector2(-14,-3.5),Vector2(-13.5,-3.5),Vector2(-14,-2.9)]
+		[Vector2(-14,-5),Vector2(-14,-3.5),Vector2(-13.5,-3.0),Vector2(-14,-2.9)]
 	]:
 		var before: Dictionary=other.snapshot()
 		_check(not _road(other,points).ok and other.snapshot()==before,"corner / parallel / inside / last-turn remains atomic rejection")
-	# At exactly the published distance limit a face becomes active.
+	# A west-facing terminal can be active before it reaches the wall.
 	_check(_road(other,[Vector2(-16,-2),Vector2(-15.45,-2)]).ok,"0.55 metre terminal accepts west porch")
-	_check(other.house_entrances("h1").size()==2,"0.55 metre active boundary")
+	_check(other.house_entrances("h1").size()==2,"west porch activates at 0.55 metres")
 	_check(other.remove_road(str(other.roads[-1].id)).ok and other.house_entrances("h1").size()==1,"deletion removes derived porch only")
 	_check(other.undo().ok and other.house_entrances("h1").size()==2,"undo restores same porch")
 	_check(other.redo().ok and other.house_entrances("h1").size()==1,"redo removes porch")
@@ -61,6 +61,8 @@ func _run() -> void:
 	copied[0].at=Vector2(123,456)
 	_check(diagonal.house_entrances("h1")[0].at!=Vector2(123,456),"derived cache cannot be mutated through query result")
 	diagonal.roads[0].points[-1][1]=-3.6
+	_check(_north(diagonal,"h1").active,"nearby street still serves the north face after a short retreat")
+	diagonal.roads[0].points[-1][1]=-4.9
 	_check(diagonal.house_entrances("h1").size()==1,"direct nested road mutation invalidates derived cache without revision increment")
 	var reverse := _fixture()
 	reverse.houses.clear()

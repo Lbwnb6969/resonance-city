@@ -1,7 +1,7 @@
 extends RefCounted
 const Plan=preload("res://scripts/world/city_creation_market_frontages.gd")
 const Wall=preload("res://scripts/visual/city_creation_wall_material.gd")
-const Cloth=preload("res://scripts/visual/shaders/creation_market_cloth.gdshader")
+const LinenCraft=preload("res://scripts/visual/city_creation_linen_canopy_craft.gd")
 static func build(renderer,parent:Node3D,rows:Array)->void:
 	for row:Dictionary in rows:
 		var root:=Node3D.new();root.name="MarketAwning_"+str(row.cell_id);parent.add_child(root)
@@ -21,7 +21,7 @@ static func build(renderer,parent:Node3D,rows:Array)->void:
 			else:
 				_front(st,x0,x1,Plan.LOW,Plan.LOW,color)
 		st.generate_normals();var mesh:=MeshInstance3D.new();mesh.name="StripedCloth";mesh.mesh=st.commit();mesh.extra_cull_margin=.04;root.add_child(mesh)
-		var material:=ShaderMaterial.new();material.shader=Cloth;mesh.material_override=material
+		mesh.material_override=LinenCraft.cloth_material()
 		var support:=ShaderMaterial.new();support.shader=Wall.WallShader;support.set_shader_parameter("albedo_color",Color("84644c"));support.set_shader_parameter("surface_kind",Wall.Kind.CANTILEVER);support.set_shader_parameter("component_bounds",Vector2(row.base_y+1.34,row.base_y+1.66))
 		renderer._box(root,Vector3(Plan.WIDTH+.06,.06,.06),Vector3(0,Plan.HIGH,0),support)
 		for x:float in [-.72,.72]:

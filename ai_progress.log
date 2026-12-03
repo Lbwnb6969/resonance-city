@@ -2250,7 +2250,6 @@ Critic无P1/P2；其他历史工具仍依赖不发布验证目录，未验证完
 2026-11-18 双岸跨区实窗改前17/21，水岸事实0.9904保持但重叠区目标跌至0。已观察份额独立保留，新来源按身份观察；短暂掠过的西岸目标0.4952，原候选motion增益0.4324→0.6863。
 check_creation_cross_district_music_live.gd 隔离GL，原候选21/21（25.507秒），--sparse 2-04候选23/23（25.297秒）；两个Master约7.25秒且零削波，删水后有界余韵、Undo恢复，同曲同播放器。主观听感与曲尾换曲未评。
 test_city_creation_affinity_handoff.gd 与 test_city_creation_expression_context.gd 隔离CPU 13/13、16/16；观察不跨城、共享河道不冒用新屋、高差仍整组。证据 PlayTest/cross_district_music_20261118；仅本地备份。
-2026-11-19 木构连屋副门新增朝向主门的实玻璃侧窗，夜光跟随实际窗格。check_creation_timber_entries_live.gd 隔离OpenGL 39/39（10.858秒）；改接道路、Ctrl+Z与独立冷读已核，证据 PlayTest/timber_entries_20261118/final。
 
 2026-11-19 六份外部草案审阅。归位规则修订，普通巷道与留白纳入54；下一步住宅连屋立面。
 小池同机位三版隔离GL各10/10，7.252/9.201/11.116秒；最终浅沙断续，近岸折线未消。证据 PlayTest/review_shore_20261119_125629。
@@ -2268,7 +2267,299 @@ test_city_creation_water_field.gd 1,835,008中心采样通过；check_creation_s
 check_creation_shore_sediment_live.gd 隔离GL 基线12/12（10.966秒）、收口23/23（16.658秒）；旧Schema2原件、作者与网格签名相同。真实临水土路同源材质和画池/撤销/重做/冷读通过。证据 PlayTest/shore_sediment_20261119。
 首个无软路缘测试停在空实例，未算通过。个人档未动，只本地备份；下一步定位同一收口图的土路迎镜侧细白边。
 
+2026-11-19 已按用户要求发布大库 origin/main：3ccf777b49aacce6cfae7118a6fccb610e016db8。保留远端木构副门验收；发布连屋立面、水岸接缝、浅沙过渡、现行设计与模块导航。回读 Git 树一致，发布树 240187402 字节。
+隔离发布树复验：连屋实窗22/22、接缝18/18、浅沙23/23；560个本地文档链接均有效，Harness 52/52，整体9/12。证据 验证记录/GitHub完整库同步/20261119_current_construction。
+
+2026-11-19 临水土路：遮罩与分层截图把白边定位到浅色路床。普通土路支撑面改用压实土色；2647像素相对铺面亮度中位差昼37.67→-13.86、夜36.26→-13.85/255。改前后作者、网格与碰撞签名相同。
+check_creation_dirt_road_bed_live.gd 隔离OpenGL 基线9/9（5.943秒）、收口20/20（9.407秒）；真实接路、路床射线、Ctrl+Z/Ctrl+Y及冷读通过。石路探针等待真实异步预览后77/77（38.625秒），含旧桥开口与汀步湿缝。初测原报告保留。
+证据 PlayTest/dirt_road_bed_20261119；Harness 52/52，当前本地HEAD审计仍有6个既有文档跟踪差异。仅本地备份。下一步核对作品馆普通打开后的继续建造和收藏反馈。
+
+2026-11-19 作品馆普通打开：实窗基线20/21仅缺原作反馈。续建收藏后同时报新版本与已保留原作，表单写明下一版的起点。作品卡仍显示实际父ID。
+check_creation_work_lineage_live.gd 隔离GL 普通续建22/22（11.88秒，1024×768），显式衍生41/41（24.40秒）；真实点击、建屋、Ctrl+Z/Ctrl+Y、收藏，原作JSON/PNG和个人档字节保持。旧v1/谱系CPU 28/28（.350秒）。
+证据 PlayTest/gallery_continue_20261119。仅本地备份。下一步同一隔离河湾组合画池、临水接路、木构街屋、收藏和再开。
+
+2026-11-19 临池街巷组合收口：实际画池、直尺土路、木构刷与三格连建，原生Undo/Redo，绕屋接上真实门口。夜景收藏后从作品卡重新打开，再加一格并收藏续作；路网、玻璃、灯相和谱系保持，原作与个人档字节保持。
+隔离GL 27/27（18.25秒），证据 PlayTest/waterside_work_journey_20261119/final。平行路未接门的尝试保留；对照原报告和昼夜原图复核路床、续建与组合三项。下一步定位重开夜景时屋脊上方的灰色飞影。
+
+2026-11-19 夜景重开屋顶飞影：同一原作鸟层开关定位到冷开时两只鸟从屋顶上空生成。隐藏组装先收到目标灯相，夜景从已有栖位起步，白天仍正常入场飞行。
+隔离GL 9/9（7.391秒，基线8/9）；两处飞影差分190/209像素降到0/0。灯相和旧夕照往返GL 11/11、鸟缓冲CPU 16/16。原作、封面和个人档字节保持。
+证据 PlayTest/roof_birds_night_20261119，初次发布帧光照仍在过渡。仅本地备份。下一步复测同一300屋冷开，追旧报告约16.8秒的道路几何准备。
+
+2026-11-19 300屋冷开基线：原M86静听夹具隔离GL 7/7，冷开45.736秒，准备44.447秒，其中道路几何26.617秒、软路缘12.722秒。时钟、收据、播放器池和个人档保持。
+隔离CPU沿用生产路缘数据，累计1,585,754三角，顶点属性9.115秒、细分2.279秒、扫描线.263秒。证据 PlayTest/gallery_300_cold_20261119，仅诊断，生产代码未改。下一步针对长桥路的细长三角，保足迹、桥坡和开口。
+2026-11-19 长桥软路缘：已裁切的桥路沿用约0.4米网格分片后再采原高度，保路缘足迹、桥头和汀步开口。原300屋软缘1,585,754→284,215三角，CPU12.533→2.799秒。
+原作隔离GL冷开45.736→36.012秒，软缘12.722→2.849秒。GL通过33/33（62.252秒，含同机位A/B原图与真实Ctrl+Z/Y）、岸路77/77（38.841秒）；CPU独立冷算45/45、足迹属性64/64、汀步14/14，另145084逐几何断言通过。
+两份旧整数组对照用本轮前冻结脚本均已有16处差异。证据 PlayTest/path_edge_cells_20261119，仅本地备份。300屋仍有36秒级等待。下一步复用临池原作，串作品馆、试听、营造和跨风貌自然曲尾。
+
+2026-11-19 跨风貌自然续曲收口：从真实作品卡打开临池原作，L试听1-04、WASD走向新蒸汽屋、画池并Undo/Redo。工作区合奏按街区变化，原曲用同一流自然播完137.273秒，经3.017秒留白，用同播放器接3-04。
+隔离GL 31/31（152.516秒），独立核实PCM 143.801秒、peak .303253、零削波。原JSON/封面与个人档保持，收藏两岸新作有原父ID。证据 PlayTest/waterside_music_journey_20261119/first_play。
+首屏原图显示候选选择仍为1-04，实际曲名藏在L下方。下一步修首屏正播/留白/暂停/停止显示。仅本地备份，正式采用与人工听评未过。
+
+2026-11-19 L试听首屏：新增正播曲名和暂停、静音、留白、播完状态，停止收起。1-04接3-04后首屏显示3-04，保留候选1-04和原播放器。
+隔离GL 23/23（17.23秒，1024×768和1440×900首屏原图），缺曲/高地背景提示8/8（4.655秒）。本轮UI测试在近曲尾触发完成，完整播放见组合试玩；个人档与原作保持。
+证据 PlayTest/music_trial_current_track_20261119，仅本地备份。下一步实测300屋道路主铺面细分、高度和物理拾取。
+
+2026-11-19 桥路主铺面：复用已裁切全宽网格分片及原高度、UV和岸基。300屋CPU道路准备17.774→4.744秒，细分1471095→168396三角；同城隔离GL冷开36.012→23.056秒，道路几何16.810→4.495秒，单次新桥发布5.149秒。
+GL 17/17（42.714秒，桥头原图与真实Ctrl+Z/Y）和岸路77/77（39.186秒）；桥面9、相邻坡桥72、旧桥岸50、几何差分43项CPU通过。42419坡面抽样每路P95最大0.43毫米；最大新旧差7.2厘米处新版更贴权威高度，另有孤立约3厘米误差。旧r7一个漏样与裁切足迹核对，新铺面覆盖。
+证据 PlayTest/road_surface_20261119。旧原作、个人档、旧干路和桥孔保持；首次诊断失败保留。仅本地备份。下一步从临池旧作日景定位土路外侧连续暗线。
+
+2026-11-19 临池土路浅土肩：同一旧作关闭岸基即去除黑线，关闭软缘或太阳阴影仍留。只在浅土路基按高差调向上受光，平面、网格和碰撞沿用旧值。
+同机位昼夜GL 16/16（7.462秒）；日景测区暗像素2480→0，夜景中位RGB亮度变化约.65/255。土路拾取/实窗接路/UndoRedo与冷读16/16，石路坡岸/老桥孔/汀步77/77。
+实窗整段复验27/27（18.453秒）：画池、接路、续木屋、撤销重做、收藏重开与再续建。证据 PlayTest/waterside_dirt_edge_20261119，保留两份已修正的初次错误日志，个人档和原作保持。仅本地备份。下一步核对四店街区近远草地暗点。
+
+2026-11-19 四店短草：分层原图把草地暗点定位到短草。独立关受影或根部AO仍留，默认漫反射消减。正式短草采用默认受光，高草继续用同一叶形/配色和原透光公式，点位与网格保持。
+隔离GL分层15/15、对照21/21、正式19/19（4.623秒），日景16/25米测区暗点230→7、435→9，原图也核9米与夜间。草丛GPU、避让和撤销30/30；旧法线夹具在隔离副本对齐现用颜色签名后21/21，原含错误日志保留。
+证据 PlayTest/shop_street_meadow_20261119，静态对照，动态闪烁未测。仅本地备份。下一步回专题B追蒸汽区新池合奏实际淡入，跟随M84。
+
+2026-11-19 蒸汽区新池淡入实证：原作卡打开，L试听1-04，WASD到另一岸建蒸汽屋、画池并Ctrl+Z/Y。隔离GL 25/25（46.034秒）。13次采样在同一播放器和曲目上随播放推进11.987秒，motion .000500→.094060，与同步推子一致，达到已识别目标.963×层上限.1的97.66%。
+Master 38.357秒、峰值.302704、零削波，原作/封面与个人档保持。证据 PlayTest/waterside_gain_20261119，限技术实录；只本地备份，下一步核短经过与稳定停留离开时的同曲退场。
+
+2026-11-19 两岸短行、驻留与退场：原实窗在离岸近景复归全城权重，实际motion残留.065872。局部音乐减至镜头附近的权重预算，全景与时代判定仍沿用归一权重，坡地分位按剩余预算采样。
+两岸作品卡、L、W/S同曲GL/WASAPI 27/27（39.932秒）：掠过2.10秒零声部，稳定6.06秒开始，驻留.090251，离开按6秒期限归零；自然水声.009213→.005111，Master33.387秒/峰值.302521/零削波。CPU35+16+23。原作、封面、个人档保持。证据PlayTest/waterside_observation_20261119，仅本地。
+
+2026-11-19 作品馆换城实测：两岸尾韵仍有.027490时进入曲末窗口，已准备并暂停一首签名次曲。真实作品卡切到单池原作，旧节点、题名、余韵及次曲均撤回。L重新试听在.03483秒、两层来源仅h1/w1、motion为0。
+隔离GL/WASAPI 31/31（34.387秒），Master27.883秒、峰值.302460、零削波，原作封面与个人档保持。一次近曲末定位仅用于撤回；首轮错误的同State断言已更正。证据PlayTest/waterside_work_switch_20261119。下一步实测300屋种植发布。
+
+2026-11-19 跨区全曲收口：1-04自然播完137.273秒，实际末游标137.250秒，留白3.017秒后同一播放器进3-04。作品实窗含建屋、画池、Ctrl+Z/Y和收藏31/31（152.388秒），Master143.755秒/峰值.302032/零削波。首次曲尾夹具读到finished前归零游标，修正后重跑，原报保留。证据PlayTest/waterside_observation_20261119/full_journey。
+
+2026-11-19 大城种植：岸边植被指纹按原地表网格预分房屋和门口范围，保持精确相交及来源顺序。隔离300屋单株/13花原生22/22，岸簇422.6/397.7→190.0/198.3ms，发布2.278/2.207→1.994/2.034s，松键48.3/69.0ms，保预显、冷读、Undo/Redo、个人档。
+新旧岸簇29/29，两实作各144格逐块等价；地表索引232/232，植被61464样本；池/桥岸原生22/22。市场分类试改总体不加速，已撤回。旧岸簇夹具全档差为harmony_journey、四长轨流对象刷新，修夹具保留原失败和12+4节点实证。证据PlayTest/plant_latency_current_20261119，仅本地。下一步后台期连续落笔、取消和撤销。
+
+2026-11-20 300屋连续种植/历史：第一株、12花连续提交，第三笔切修路取消，Ctrl+Z/Y在发布前真实操作。原重做仅1株仍可见，现按冻结地表恢复13株预显，26件与最终网格、材质和变换一致。GL/WASAPI 21/21，只发布1→5，丢弃旧代1。
+CPU18/18，错高程拒预显，正确地面恢复及已发布无重复。个人档/旧样本冷读保持。撤销/重做到画面约2.06/.96秒，含按键两帧，下步分解同步成本。证据PlayTest/consecutive_plant_history_20261119，仅本地。
+
+2026-11-20 历史输入停顿：同冻结300屋无窗分段确认撤销/重做的同步账期计数1959.628/760.058ms。预算历史保留离场精确输入供Life合并，公开存读及默认同步调用保持。实窗21/21，按键两帧2057.609/962.984→65.074/71.488ms，26件预显一致，只发布1→5。
+CPU107/107，离场空间高水位与同步快照等价，立即保存/冷读、发布后恢复及免重复入账通过。首轮实窗探针和首轮错误恢复预期保留。证据PlayTest/plant_history_profile_20261120。下步同城混合修路、种植和逐笔历史；仅本地。
+
+2026-11-20 混合编辑：冻结300屋真实种植、铺路、切工具及逐笔Ctrl+Z/Y，原路面重做缺失；现同地表与代次复用3件原笔冻结网格、位姿和草遮罩，77.540ms可见。GL/WASAPI 25/25，只发布1→7，最终路网连通、两类预显退休、隔离冷读与换作品通过。
+三画法/重叠草遮罩回归27/27；保留基线2失败和提前换作品的夹具失败。证据PlayTest/mixed_plant_road_history_20261120。下一步核查不相邻修路时已接受植株是否短暂消失；仅本地。
+
+2026-11-20 混合植被连续性：原远路待发布时树消失，最终地高差0。现仍显示旧地表且只追加道路时保留不压线的已接受树，沿用正式道路避让；抬高与新种植闸门保持。300屋GL/WASAPI 28/28，实际网格同高，只发布1→7，换作品及个人档通过。
+CPU28/28预显、28/28门口引用、57/57地标植被与Schema13冷读。证据PlayTest/mixed_plant_road_history_20261120/plant_support_fixed。下一步专题B同一空地实际建屋成庭院和声部进退；仅本地。
+
+2026-11-20 稀疏候选庭院收口：同一空地真实L点播1-02、建孤屋、拖成16单元无道路庭院。全景围合.502保持背景，实际滚轮/WASD靠近.898后有回应；Ctrl+Z为零、Ctrl+Y同源恢复。GL/WASAPI24/24，Master39.403秒/峰值.39810/零削波，签名、游标、作品和声池保持。
+证据PlayTest/sparse_courtyard_build_20261120/focused，首轮全景与孤屋trait断言失败原样保留。下步同一作品跨庭院与水岸，同曲验证；正式默认与主观听评未改，仅本地。
+
+2026-11-20 跨庭院与池岸：同一作品真实L播放1-11、W/S离院掠岸再稳定观察后返回。庭院.13447/水岸.08798/回庭院.16629，掠过不启流水、退场保持旧来源并归零。GL/WASAPI24/24，Master54.965秒/峰值.40848/零削波，实际同步流、作者快照与个人档保持。
+证据PlayTest/court_shore_handoff_20261120/first。下步按专题B/D核实L页对观察、混入和历史余韵的来源提示；仅本地。
+
+2026-11-20 L页声部归因收口：真实1-11回路GL/WASAPI36/36，观察/已混入/旧来源余韵分别标庭院与池塘；Master55.947秒/峰.40817/零削波。真实旧v1及v2、撤销/暂停/静音27/27，来源与空间CPU17+35全过。
+证据PlayTest/court_shore_handoff_20261120/ledger_verified等；基线4项失败原样保留。下步以百屋混合城核真实时代入口、营造中不断曲及收藏重开；试听候选，未作主观验收，仅本地。
+
+2026-11-20 旧城试听与收藏回放：127屋样例复现缺音乐偏好报错，三条读取路径兼容空偏好。GL/WASAPI37/37，实际盖房/弯路/撤销重做/昼夕夜，3-01整首110.838秒后续4-02，从3.190秒冻结回放。旧档无字段注入、原件与个人档SHA保持。
+证据PlayTest/mixed_city_music_journey_20261120。Master153.067秒/峰.43381/零削波，20ms窗口无数字零段；free回放32/32、曲序/时代CPU7+26全过。下步核实大城曲尾计数3.067秒而实际7.859秒；仅本地。
+
+2026-11-20 大城曲尾以未暂停单调时间计3秒，门禁可继续延长。原127屋实窗定向22/22，正常墙钟3.218秒；暂停时墙钟6.702/实际计时3.204，L冻结且自然声继续。Master12.747秒/零削波，free曲序36/36、CPU28/28。
+证据PlayTest/mixed_city_music_journey_20261120/breath_native；定向从最终乐句开始，完整首曲保留在native_journey。下步复现约110秒真实游标只积45.7秒空间时钟对观察和余韵的影响。仅本地。
+
+2026-11-20 大城空间包络改用实际播放游标差。原127屋庭院与1-11，混入16.515→6.212秒，离场归零16.236→6.355秒。GL/WASAPI25/25，短掠、暂停、跳播、原件和个人档通过。Master14.837秒、峰.37607、零削波。
+旧v1连续营造、撤销、换城57/57和L页27/27通过，旧固定满权重断言改按实际镜头权重核对。证据PlayTest/mixed_city_music_journey_20261120/spatial_clock_verified。下步核大城实际跨风貌和曲终续曲时机。仅本地。
+
+2026-11-20 大城风貌观察改用未暂停的实际时间，换风貌与松手从当次采样计时。127屋河岸确认等待14.956→5.792秒，修路松手3.065秒再观察；实窗39/39，CPU30/30，自由城实窗36/36。
+证据PlayTest/mixed_city_music_journey_20261120/era_clock_verified。曲间L暂停后5.246秒墙钟仅累计3.121秒留白，自然声持续，Master44.117秒零削波。定向使用尾句定位，下一步跑完整两首自然接续。仅本地。
+
+2026-11-20 127屋无跳播实窗自然播完1-11与1-04，续3-04，留白3.133/3.220秒。跨庭院→河岸→东侧，实划道路、撤销重做时歌曲持续；Master328.715秒、零削波、无20毫秒全零窗。
+证据PlayTest/mixed_city_music_journey_20261120/unseeked_native。原始34/35，失败项将长渲染帧误作跳播；独立墙钟比对5/5，游标差与墙钟差最大17.392ms。下一步拆开约8秒道路发布与首次可见反馈。仅本地。
+
+2026-11-20 127屋旧城修路/撤销/重做，Life后台发布同网规划，电车同步934.6–957.2→2.48–2.49ms，最长采样间隔3.42–3.48→3.12–3.13秒。实窗18/18，127屋规划各步对照独立重算。CPU空间48、曲轨24、电车茶聚9通过。
+证据PlayTest/road_after_publication_20261120/planning_candidate。松手41ms现路面，已发布撤销重做约4.5秒，完整发布约7.7秒。继续旧经营约1.70秒的准备成本。Master28.853秒零削波。仅本地。
+
+2026-11-20 127屋旧城道路发布采用同代渲染后台街景结果。心愿主线程约1.70→1.30–1.33秒，最长采样间隔2.79秒。实窗21/21，三笔街景支撑/障碍/布局和规划与独立重算同值。CPU空间48、街景50、供货57、心愿66。
+证据PlayTest/road_after_publication_20261120/street_candidate，WASAPI Master29.472秒零削波。已发布撤销重做约4.6秒先有可见变化，完整约7.4秒；继续拆心愿剩余与发布后同帧耗时。仅本地。
+
+2026-11-20 旧城开业观察复用同代供货连通资格。127屋发布开业阶段约340–348ms→0.034–0.052ms，最长采样间隔1.79秒，完整约6.34–6.74秒。实窗21/21，供货57/57、心愿66/66，Master21.952秒零削波。
+证据PlayTest/road_after_publication_20261120/civic_reuse。已发布撤销重做约4.6秒才有可见变化；下步移剩余约1秒的纯供货几何，保已有旧收据与实时产销。仅本地。
+
+2026-11-20 旧城供货派生移入现有Life后台，同代发布后沿用真实扣库存与首发流程。127屋实窗24/24，供货62/62、心愿66/66、空间48/48；18条供货资格三次与现算相同，撤销挡回旧结果，旧收据守恒。
+证据PlayTest/road_after_publication_20261120/supply_candidate，Master22.4秒零削波。最长画面间隔1.79→0.82秒，修路/撤销/重做完整5.81/5.44/5.69秒。已发布撤销重做首次可见4.67/4.93秒。仅本地备份，接续第二版本四首场景曲。
+
+2026-11-20 第二版本四首同源分层接入隔离L。保17份旧投递，原曲86、试听88。初屋自然播148.271秒，3.016525秒留白接河湾，实际水岸回应慢入；草坡开场修订后有声。
+证据PlayTest/new_scene_music_20261120。天气夹具少点一次（默认已春季）后本轮雨景、原生Ctrl+Z/Y 12/12，启动器15/15，CPU99/99，WASAPI四段无削波，原件及个人档字节保持。仅本地备份，后续专题B 127屋15分钟长听，主观质量待评。
+
+2026-11-20 专题B隔离127屋长测 OpenGL/WASAPI 40/40，独立9/9。Master 906.027秒零削波，五次自然换曲含河湾缓流；实际加盖至129屋、Undo/Redo、收藏冷读、留声机与返回背景通过。
+证据PlayTest/mixed_city_music_long_20261120/native_full，本地副本清单见同轮local_backup/files.tsv。集中听评与正式采用待做。
+
+2026-11-20 《屋前的风》代码作曲和开放采样三分轨接入隔离L，试听89条。本地源谱/MIDI/媒体，竖琴→院落大提琴→水岸钢琴。GL/WASAPI 18/18，删水及原生Undo时保同一曲游标，Master 47.584秒零削波，续曲CPU76/76。
+证据PlayTest/code_authored_music_20261120；三声部整数PCM回加误差0，共同峰值上界0.225。本地副本清单同轮local_backup/files.tsv。下一步文档60道路Undo/Redo可见反馈，集中听评待做。
+
+同轮复验L总谱手选分层提示与可见池塘，native_l_caption 19/19，Master 47.552秒零削波，l_caption_local_backup/files.tsv已核。
+
+2026-11-20 文档60最近已发布道路回放先切完整路面、接缝与接触地表。隔离127屋 native_verified 39/39，撤销4673.547→51.237ms，重做4934.551→45.035ms，完整发布5.38/5.54秒；两侧网格与地表贴图对照，原生快速Undo/Redo、旧档和PCM28.715秒零削波通过。
+CPU变化集6/桥面9/路口42/旧档375通过。前两份夹具匿名节点名误判证据保留。证据PlayTest/road_history_view_20261120，本地备份同轮local_backup/files.tsv；下一步M84空间跨风貌与L页。
+
+2026-11-20 文档61隔离L「当前合奏」可点来源，真实点池塘移动镜头，作品/撤销记录与正在播放游标保持；删源和异城地址无作用。native_click 25/25，48.117秒零削波，CPU13/13。
+证据PlayTest/music_source_focus_20261120，前两版合成悬停网格未触发信号，保留原图和日志；最终实际鼠标点真实可见下划线并收到w1。已本地备份，继续M84复杂界面、跨风貌实际体量。
+
+2026-11-20 文档60三种建筑同街。真实文艺复兴会馆入口随长轴和旋转，侧翼接路不授予礼乐成区；偶数格对齐房门、柱脚和调坡门廊。裁路候选重算自动街坊，旧作品的街坊身份与校验保留。
+隔离CPU 33/33，GL实窗38/38、17.69秒。Shift点路→Enter→L→Undo/Redo→冷读实际通过；礼乐323、百工158、调坡241、裁路146、路口10919、旧档375/27作品。证据PlayTest/mixed_public_frontages_20261120，按文档62继续M84复杂水岸。
+
 2026-11-20 文档62亲水石埠接入城市总谱。沿已发布街面量房门到两级干阶，实际并集岸线及石埠共同入证据；放阶失败、断路或填水撤回资格。
 隔离CPU62/62，GL29/29、11.695秒，实际启用按钮、L、原生Undo/Redo、12条踏步拾取射线及隔离存档冷读通过。水岸183、侧岸68、旧自由石埠52、旧区域回响36。证据PlayTest/waterfront_public_approach_20261120，下一步现代退台屋平台与街面高差。
+
 2026-11-20 文档62现代错层台宅接通真实门前平台。自由模式在有干燥浅地承托的位置生成石踏，模型与入口共用几何，坡差失配仍保留局部空间。
 隔离CPU41/41、2.209秒，GL21/21、11.73秒。实际原型册→L→Undo/Redo→冷读通过，最终网格24个顶角、schema20/47及原档完整通过。水岸182、现代入口457、美术338、船坞23、茶台57、侧岸68、窄巷94、裁路146。证据PlayTest/modern_waterfront_terrace_20261120，继续专题B隔离集中试听。
+
+2026-11-20 专题B「街巷到水岸」串起四类场所、石埠与五曲。L五曲同城实际发声，原创曲在空地、院落、池塘保留同源游标，B可在干阶坐下。
+GL/WASAPI30/30、46.51秒，分层Master21.45秒零削波，收藏冷读和隔离入口通过。证据PlayTest/curated_city_listening_20261120。集中听评待做，继续核M84母曲分层和旧接口余项。
+隔离兼容基线：外部schema1 23/23、六段十调式谱面610/610、同源容器9/9。证据PlayTest/m84_score_compatibility_20261120。
+
+2026-11-20 街巷到水岸阶段完成发布。完整库7904daae2含代码、测试、设计和进度，干净发布树GL石埠29/29、退台21/21。设计库a6715f98f仅同步文档62，双远端树核验通过。证据验证记录/轮次发布/9a7109362。
+2026-11-20 专题B隔离试听新增同曲配器对照。L随空间→仅背景→展开分轨，收藏保持既有格式，旧曲可播。同游标同流，曲尾留白后接续复位。CPU110/110耗20.913秒，GL/WASAPI23/23耗13.034秒，Master 8.267秒零削波。证据PlayTest/music_mix_comparison_20261120/native_v4。
+本地备份保持，下一步对照M84整曲和自动接续已有实证，选择仍缺的跨区或换段真实操作。集中听评与正式采用待验。
+
+2026-11-20 专题B/54：原创《屋前的风》增加36小节签名和声。L原分轨起播，P拨同一屋顶实际音符62→64→尾段木声，母曲播放器及个人档保持。
+GL/WASAPI36/36、6.815秒，旧测量/无谱/换城48/48、8.623秒。标准Python重导出谱与三条MIDI字节一致。证据PlayTest/authored_harmony_20261120；下一步核偏好与正式入口。
+原创谱阶段发布完整库4fff800b、设计库7f7c92a9，远端树已核验。发布副本逐字节修复旧61首对应124份签名JSON，复验实窗36/36。作曲重导乐谱、三条MIDI及四份渲染音频与原件字节一致。证据验证记录/轮次发布/15f630636。
+
+2026-11-20 M84隔离L分轨响应真实F1偏好。安静保留背景/手动拨弦，停居民短句，Undo/Redo连着原游标。真实留白从自动改固定，已预备的异曲作废，3.017秒后原曲接续。
+GL/WASAPI33/33、14.405秒，CPU30+26+76+110，静默余量不改正式采用。工作区审计可输出远端与材料检查；既有材料差异5项、链接9项保留。证据PlayTest/music_density_preferences_20261120。
+音乐偏好及分轨对照发布到完整库accee0c65、设计说明同步bfeb0cb9，远端树已核验。发布副本用两首本地真分轨复验33/33，收藏回放另32/32。下一步接新渲染曲到隔离L入口。
+
+2026-11-20 M84作曲输出直接进隔离L。鲜渲《屋前的风》以--candidate预选，原生播放、展开分轨、收藏冷读和留声机复听通过，本地曲库与个人档不写入。
+GL/WASAPI入口15/15、4.111秒；缺轨7/7、原启动15/15；原收藏CPU26/26。录制Master1.6秒零削波。证据PlayTest/rendered_candidate_entry_20261120，继续核正式入口与缺曲回退。
+隔离发布本复验入口15/15，同源多渲染固定重复CPU24/24。完整库69e7a011、设计库41f3226e，双库远端树均已核验。证据轮次发布/20d025f9f。
+
+2026-11-20 M84正式自由城GL/WASAPI探针55/59，45.822秒。无曲留白、建造与Undo不启动旧长轨、显式旧档及旧谱通路通过。4.683秒Master零削波。证据PlayTest/formal_music_route_20261120。
+留待复查首屋触声捕获、候选数量断言、曲尾续播和试听文案。桌面目录21首MP3按SHA均已进入现有曲目来源，不重导入。
+
+2026-11-20 M84隔离L曲尾无适配留自然声，实际切到太阳雨后同风貌重新选曲，同一播放器接《雨歇屋檐》，最短留白和天气Undo/Redo保持。实窗18/18、11.809秒，实测留白5.300秒，三段Master零削波。
+正式路由60/60、32.644秒，首屋触声当帧捕获，拒不适配旧候选、固定续包取消和旧档回退均通过。CPU24+76+30。证据PlayTest/music_scene_reentry_20261120；继续整段营造音画组合。
+二十屋组合GL49/49、147.185秒，真实建屋画路、Undo/Redo、植树、137.273秒整曲与3.000秒留白后续播。Master143.275秒零削波。新进程通过实际作品馆打开和回放，冷验9/9、8.318秒，确认签名、混音、游标、城及个人档。
+完整库7b2ecbb8、设计库6e54420d远端树已核验。隔离发布本挂两只签名包复验18/18，临时目录指针恢复。证据轮次发布/2a95e2eb1；下一步四类空间声画与旧收益交界。
+四类空间基线已复跑，空间提示22、声音来源17、旧权益217均通过。证据PlayTest/spatial_contract_review_20261120；四类实窗归因待核。
+
+2026-11-20 M84总谱定位四类真实空间。原生GL/WASAPI41/41、20.992秒；隔离发布副本41/41、21.553秒。断路保留几何，旧链接作废，Ctrl+Z恢复空间报告与原倍率。证据PlayTest/spatial_contract_review_20261120/locate_native_v5。
+完整库ce47c2f8、设计库24d58634远端树已核验，证据轮次发布/63f69dd65。实际《屋前的风》分轨、L池塘链接、删水及Undo25/25、52秒；48.107秒Master零削波。下一步百工与礼乐声部边界。
+
+2026-11-20 礼乐前场版《屋前的风》111.688秒，真实可用前场控制0.30上限的单簧管答句。三轨旧谱和三份MIDI复导哈希一致。CPU几何30、语境16、选曲77、收藏26通过。
+GL/WASAPI礼乐17/17、37.474秒，断路保留、拆除归零、Ctrl+Z恢复原游标上的答句；收藏回放保留有效音量。百工旧签名曲14/14、41.835秒，同走断路、拆除与撤销。两份Master零削波，个人档未动。验证记录/PlayTest/civic_response_20261120；下一步同一座城实走四类空间。
+礼乐阶段完整库aceb6158、设计库f4d77740远端树已核验，隔离发布副本17/17；验证记录/轮次发布/a8dbbc296。桌面17首原曲与已入库SHA逐一一致。
+
+2026-11-20 同城四空间路线38/38、54.295秒，47.093秒Master零削波。镜头拖移导出庭院大提琴、水岸钢琴、前场单簧管，L手选旧签名曲验百工。断路及Ctrl+Z保曲目与作品，只有编辑版本号前进。
+有效临水面补水岸色彩，填水与撤销CPU34/34、语境16/16；古典屋顶无面积碰撞过滤后同城无Jolt错误，两屋实拾取与古典回归25/25通过。证据civic_response_20261120/route_repaired；下一步独立地标L声源定位。
+
+2026-11-21 UI视觉重构第一期（暖象牙羊皮纸×深森墨绿×古铜金，Noto Serif/Sans SC字体层级，全套双色矢量图标，顶栏镜像悬浮胶囊、托盘化工具面板、左缘手卷书签、极简作品收藏馆与手札阅读框）。
+验证：test_ai_harness 13/13、check_ai_harness PASS（四主文件0新增行）、test_city_creation_tactile_ui_theme 8/8、test_city_creation_spatial_scroll 30/30、原生1440x900十场景showcase 14/14、800x540窄窗实测10/10，零脚本报错，个人存档未写入。
+前后对照原图与报告位于 验证记录/ui_overhaul_20261121/（before_v2 / after_final / narrow_regression）；后续可继续美术质感升级（草地/水岸/路缘/光影）与文档瘦身整理。
+
+2026-11-21 美术质感与昼夕夜光影重构（多尺度域扭曲手绘草坡、建筑/路缘/树根接地AO、清透碧水与自然打碎池岸、草叶侵蚀柔化路缘、三态黄金夕照/星夜柔光窗灯Bloom、树冠暖透光与墙檐腔体深度）。
+验证：test_city_creation_natural_polish 21/21、test_city_creation_tactile_ui_theme 8/8、test_ai_harness 13/13、check_ai_harness PASS（四主文件0新增行）、原生OpenGL 1440x900 昼/近景/夕/夜/低视角实窗 7/7，零着色器与脚本报错。
+前后对照原图位于 验证记录/art_overhaul_20261121/（before / after_final）；剩余可继续推进建筑模型细节升级或文档体系瘦身重构。
+
+2026-11-21 文档导航与设计系统整理（建模美术与界面约束.md + 文档/README.md），并完成M84独立地标(lm*)城市总谱L声源定位（支持拆除失活、换城/换代旧链接拒绝、Ctrl+Z恢复且音频游标连续）。
+验证：test_city_creation_landmark_music_focus 18/18、test_city_creation_spatial_voice 17/17、原生OpenGL/WASAPI 27/27（11.361s，Master PCM 2.347s/peak 0.0641/零削波）、check_ai_harness PASS、test_ai_harness 13/13。
+证据位于 验证记录/stage_review_20261121/live_final/；已完成美术/音乐/城建/音建耦合阶段审阅，剩余主观听评待用户确认、大城性能瓶颈可交GPT并行优化。
+
+2026-11-21 美术第三期（四座独立地标建筑细节与昼夕夜光效重构 + 水岸芦苇/草地野花微景润色）：修复StreetWonders昼夕夜PhaseLamp未联动缺陷；四座地标升级多材质对比、有机叠层灌木与垂藤、清透喷泉水池、昼闭夜亮的暖金灯笼/灯塔信标/背光天文钟面与FacadeGlass工坊窗灯。
+验证：test_city_creation_placed_landmarks 70/70、test_city_creation_landmark_music_focus 18/18、test_city_creation_natural_polish 21/21、原生OpenGL 1440x900 昼/夕/夜/四地标特写实窗 15/15（day_max_em=0.0, dusk_max_em=0.525, night_max_em=1.75，零报错），check_ai_harness PASS（四主文件净改0）。
+原图证据位于 验证记录/art_round3_20261121/（01_all4_day~07_clocktower_theatre_night）；同步交付适配Lyria的默认背景与加曲/加轨形态提示词包（纯文字生整曲，后续分轨/听评按专题B执行）。
+
+2026-11-21 多维度综合优化（设计/UI/美术/建造/模拟）：新增只读 V7 空间悬停预演（city_creation_spatial_preview.gd）并修复修路预演缓存；统一自由城房屋状态单一产出源消除500ms闪烁，优化详情双列/地标卡空间摘要/原型图鉴/L总谱分级着色与B键视野智能寻座；石桥灯与地标接入有界8灯池与夜间水面倒影；扩展独立地标鸟巢/花蜜生态与居民地标驻足。
+验证：test_city_creation_spatial_preview 11/11、chemistry_preview 74/74、street_lighting 16/16、quiet_walk 33/33、wildlife_publication 16/16、bench_visits 13/13、spatial_scroll 30/30、placed_landmarks 70/70、tactile_ui_theme 8/8、原生OpenGL 1440x900 实窗对比 PASS，check_ai_harness PASS（四主文件净改0）。
+前后原图证据位于 验证记录/goal_audit_20261121/（before / after / after_v2），已同步更新 建模美术与界面约束.md 与 PROJECT.md。
+
+2026-11-21 玩家体验导向多轮迭代（文档瘦身 + 美术/UI/音乐/城建全维度升级）：归档 36 份冗余历史文档至 文档/归档/ 并精简 AGENTS/AI_START_HERE/工程维护；清扫 UI 工程黑话并扩充 6 张灵感题签、筑屋滚动箭头、房屋可点旋转与 I 键一键取样、Atelier 批量编辑条；以 SFZ 实采与拆轨重编创作三套互动乐章（《初檐微风》《星河桥影》《河湾牧笛》）接入正常游玩 L 河湾伴奏与实时声部呼吸条；补全黄昏水岸灯影/墙根草苔/树冠层次，新增空间涌现轻语、B 键静坐隐藏建造栏、U 键纯净赏景并修复 CJK 胶囊宽度。
+验证：check_ai_harness PASS、test_ai_harness 13/13、check_doc_links 0 缺失文件/锚点、空间预演 11/11、灵感题签 34/34、屋式画刷 126/126、自然质感 21/21、地标聚焦 18/18、空间卷轴 30/30、原生 OpenGL+WASAPI 实窗终验 33/33（三套乐章 Master WAV 零削波），证据见 验证记录/player_exp_20261121/。
+
+2026-11-21 第10～15轮内容与系统扩展：补齐四时代全覆盖 5 套互动乐章（新增蒸汽《发条花房》原创与《林泉弦语》拆轨重编，附 Lyria 3.5 四时代补曲提示词包）；新增暮夜屋顶炊烟（city_creation_hearth_smoke.gd）、水岸/花丛萤火虫与蝶群、World Toys 2.0（垂柳/花丛触碰与惊鸟）、J 手记「河湾小志」与「风物图鉴」8 项探索清单、3 组平滑机位书签（Alt/Shift+1~3）、T 键「河湾巡礼」镜头漫游及 G 键「放灯雅集」星夜暖灯升空。
+验证：check_ai_harness PASS、test_ai_harness 13/13、WILDLIFE 16/16、SPATIAL_PREVIEW 11/11、原生 OpenGL+WASAPI 实窗终验 45/45（零错误、三套原创实录 Master WAV 零削波），证据见 验证记录/player_exp_20261121/live_r15_polished/。
+2026-11-21 | Round 16 | Added drifting glowing lotus river lanterns (WaterLanternFleet) to G-key River Festival alongside rising sky lanterns; polished T-key Scenic City Tour (auto-hide stale toast + Space/Left/Right stop stepping) and auto-close J on festival trigger; verified 46/46 PASS in native OpenGL+WASAPI (live_r16_final, zero errors).
+
+2026-11-21 | Goal Construction Rounds (Sprints 1-7) | Phase 1 aligned README/Demo快速开始/PROJECT (0 broken links across 494 links), then locked docs. Phase 2 built across Art/City-Building/Music/UI: (Art) Landmark sweeping volumetric beacon, animated fountain jets & multi-axis armillary (city_creation_landmark_fx.gd), River boat V-wakes & dusk/night bow glow, Night Star Vault & Golden Air Motes (city_creation_sky_atmosphere.gd), Courtyard Blossom Petals (city_creation_courtyard_petals.gd), Living Pond Koi (city_creation_pond_koi.gd), Rain-wet cobblestone puddles in creation_road.gdshader; (City-Building) Illuminated architectural blueprint preview with pitched roof & front-door chevron (city_creation_build_blueprint.gd, shrinking renderer.gd -17 lines), all 26 era prototype cards painted as colored miniature elevations, Batch Edit 'stagger_palette' + fixed pre-existing batch_preview.gd copy_cache_from bug, Landmark blueprint preview + focus & chime, Road live meter span, richer Eyedropper feedback; (Music) Composed & rendered 2 new SFZ 4-stem interactive suites (rainy_alley_tea & dawn_carillon_plaza, now 8 suites total) with weather/landmark auto-selection, smooth gain ramp, voice awakening tags in L, and live awakened voice dots on ScoreRibbon; (UI) Clean 2-line J summary stats, sorted L spatial entries with category glyphs, unified RotationHint inside house action bar, narrow 800x540 toast/scrollbook collision fix. Verified: check_ai_harness PASS, test_ai_harness 13/13, legacy_roundtrip 375/375, placed_landmarks 70/70, chemistry_preview 74/74, pending_modules 37/37, road_closure 29/29, spatial_preview 11/11, tactile_ui_theme 8/8, native OpenGL+WASAPI live runs (Sprint 1: 13/13, Sprint 2: 7/7, All-Sprints WASAPI: 23/23 with 0 clipped samples on both new suites, Sprint 7: 9/9) with visual inspection of all PNGs in 验证记录/goal_20261121/.
+2026-11-21 | Goal Wave 2 (Sprints 8-10) | Fixed strict type in city_creation_valley_phenomena.gd (unblocking era_streets_live). Delivered: (Art) Sun-Shower Watercolor Rainbow & Drifting River Valley Mist (city_creation_valley_phenomena.gd), Cozy Overhead Fairy-Lantern Garlands across 1-story/multi-story cottages (city_creation_alley_garlands.gd), Bridge Pier Whitewater Current Eddies (city_creation_river_currents.gd); (Music) Composed & rendered 2 more SFZ 4-stem suites (autumn_amber_chimes & river_barcarolle -> 10 total suites in 20261121_crafted_suites), Auto-Mood Follow ('随境换曲') toggle in L, and Ascending Harmonic Phrase on continuous building in city_creation_game_music_shorts.gd; (UI) Upgraded PrototypeBook cards to warm colored miniature elevations with crisp selected contrast, unified CopyHouseStyleBtn ('同式筑屋 · I') inside house action bar, cleaned Signatures tab player copy. Verified: check_ai_harness PASS, test_ai_harness 13/13, legacy_roundtrip 375/375, native OpenGL+WASAPI wave2_verify_v2 18/18 PASS (0 errors, 0 clipped samples on Suites 9 & 10), all PNGs visually inspected in 验证记录/goal_20261121/wave2_verify_v2/.
+
+## 2026-11-21 Wave 3 (Sprints 11–13 — Living Water Ecosystem, Interactive Codex/Tour, Full Player-Language Polish)
+- **Visual & World Toys**:
+  - `scripts/visual/city_creation_floating_leaves.gd`: Single-MultiMesh seasonal river-surface drifting leaves/petals (`autumn_gold` maple leaves, `spring_breeze` cherry petals, `sun_shower` willow leaves, `starlight_fireflies` golden glints) flowing downstream along `city.river_x(z)`.
+  - `scripts/visual/city_creation_water_ripple_toy.gd` + `scripts/visual/city_creation_pond_koi.gd`: Clicking water in empty/browse mode creates silk-thin concentric pearlescent-gold ripples, plays chord-synced water-drop harmonic chimes, pulses the staff ribbon, and gently lures nearby miniature koi toward the ripple.
+- **UI & Player Language**:
+  - `scripts/ui/city_creation_spatial_codex.gd`: Expanded `风物图鉴` from 8 -> 10 wonders (added `池畔游锦` & `树影清风`) with click-to-fly camera focus on discovered wonders.
+  - `scripts/ui/city_creation_city_tour.gd`: Upgraded `T` 河湾巡礼 to an interactive floating Warm Atelier control pill (`‹` / `❚❚/▶` / `›` / `×`, `P` to pause/resume), added lotus pond tour stop, and hides `WhisperKeycapBar` during tour for cinema-clean framing.
+  - Eliminated remaining internal jargon (`新账期`/`历史权益`/`旧权益`/`空间与权益`/`分账`) across `city_creation_guide_panel.gd`, `city_creation_creation_options.gd`, `city_creation_score_ribbon.gd`, `city_creation_ground_landmark_tool.gd`, `city_creation_growth_rights_page.gd`, `city_creation_music_preferences.gd`, and all 6 ornament/authorship UI pages.
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK, `legacy_roundtrip` 375/375, `placed_landmarks` 70/70, `tactile_ui_theme` 8/8; real OpenGL + WASAPI live verification `验证记录/goal_20261121/wave3_verify_v4`: **19/19 PASS**, zero script errors, all 6 PNGs visually audited, isolated session (`persistence=false`).
+
+## 2026-11-21 Wave 4 & Wave 5 (Sprints 14–17 — Pond Lotus Lanterns, 12-Suite Collector's SFZ Album, Gilded Postcard Preview, Ordinary Aesthetic Save/Load UI)
+- **Visual & Ecosystem**:
+  - `scripts/visual/city_creation_pond_lotus.gd` + `scripts/visual/city_creation_pond_koi.gd`: Added notched emerald lily pads, blooming pink/ivory lotus blossoms, and glowing dusk/night floating lotus lanterns across deep open ponds and 3 calm river-cove bends (strict 4-corner water depth gating prevents shallow-bank clipping).
+- **Postcard & Keepsake UX**:
+  - `scripts/ui/city_creation_postcard_stamp.gd` + `scripts/ui/city_creation_postcard_imprint.gd`: Upgraded `F12` postcard with Warm Atelier gilded botanical corner brackets, time/season poetic mood, live suite title, and town stats.
+  - `scripts/ui/city_creation_postcard_preview.gd` + `scripts/ui/city_creation_camera_rig.gd`: Added animated bottom-right miniature keepsake preview card (`✦ 河湾明信片已珍藏`) immediately after saving a postcard.
+- **Music (Complete 12-Suite SFZ Album)**:
+  - `tools/compose_resonance_suites.py`: Composed & rendered Suites 11 (`misty_willow_brook` · 《烟柳听溪》) and 12 (`festive_lantern_waltz` · 《灯市圆舞》) -> 12 suites in `catalog.json`.
+  - `scripts/ui/city_creation_soundtrack_bar.gd`: Upgraded to 2×6 12-suite grid; `随境换曲` now auto-cues 《灯市圆舞》 during Festival Lanterns (`G`) and 《烟柳听溪》 near spring ponds.
+- **Ordinary Aesthetic Save/Load UI (Reusing 100% Fast Save/Load Engine)**:
+  - `scripts/ui/city_creation_gallery_panel.gd`, `scripts/ui/city_creation_gallery.gd`, `scripts/ui/city_creation_work_authorship_ui.gd`, `scripts/ui/city_creation_demo.gd`, `scripts/ui/city_creation_copy.gd`, and related UI pages: Refactored "作品收藏/我的作品/收藏这一刻/作者题跋/鎏金题跋章/衍生新分支" into a clean, warm, ordinary Save/Load UI (`游戏存档`, `保存存档`, `我的存档`, `示范城镇`, `声音与图鉴`, `+ 新建城镇`, `手动存档`/`自动存档` badges, `读取存档`, `读档并另存`, aligned card baselines) while preserving 100% of underlying snapshot/Schema 1–47/autosave/load performance code.
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK; Wave 4 OpenGL + WASAPI `验证记录/goal_20261121/wave4_verify_v6`: **12/12 PASS** (Suite 11 peak 0.0811 / 0 clipped; Suite 12 peak 0.1306 / 0 clipped); Wave 5 Save/Load OpenGL `验证记录/goal_20261121/wave5_save_ui_v2`: **11/11 PASS**, zero script errors, all PNGs visually audited, isolated session (`persistence=false`).
+
+## 2026-11-21 Wave 6 (Sprints 18–20 — Daytime Garden Butterflies, Street Stroll / Bench Listening HUD, Save Tab Counts & Click-Cover Load)
+- **Visual Ecosystem**:
+  - `scripts/visual/city_creation_garden_butterflies.gd`: Articulated flapping twin-wing watercolor butterflies fluttering around player-planted trees/flowers in sunny day/dusk, automatically resting at night and in rain.
+- **Stroll & Listening UX**:
+  - `scripts/ui/city_creation_stroll_hud.gd` + `scripts/ui/city_creation_bench_view.gd`: Warm Atelier bottom listening pill during Street Stroll (`V`) & Bench Sitting (`B`) showing active suite title plus one-click Seat Switch (`换一处`), Music (`♪ 伴奏`), Postcard (`留影`), and Exit (`×`), hiding `WhisperKeycapBar` for clean framing.
+- **Save/Load UX**:
+  - `scripts/ui/city_creation_gallery_panel.gd`: Live save/example count badges on tab headers (`我的存档 (N)`, `示范城镇 (N)`) and clickable cover images to load directly.
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK; real OpenGL `验证记录/goal_20261121/wave6_verify`: **9/9 PASS**, zero script errors, all 3 PNGs visually verified.
+
+## 2026-11-21 Wave 7 (Sprints 21–23 — Quick Atmosphere Popover, Toast Auto-Width Refit, Falling Canopy Drift)
+- **Atmosphere & HUD UX**:
+  - `scripts/ui/city_creation_mood_popover.gd` + `scripts/ui/city_creation_sundial_hud.gd`: Right-clicking the top-right Sundial or Four-Seasons seal opens a compact Warm Atelier quick-select card for all 3 lighting phases (`☀ 晴昼` / `◐ 夕照` / `☾ 星夜`), 4 seasons (`✿ 春花` / `☂ 太阳雨` / `❖ 金秋` / `✦ 星萤`), and `✦ 放灯雅集 · G`; also auto-refits top notification toast width on text change so messages never truncate prematurely.
+  - `scripts/ui/city_creation_camera_rig.gd`: Tightened Street Stroll entry toast copy to match the new bottom `StrollListeningPill`.
+- **Living Canopy Ecosystem**:
+  - `scripts/visual/city_creation_canopy_drift.gd`: Single-MultiMesh seasonal leaves/petals/canopy-fireflies spiraling organically down from actual player-planted trees (`olive`/`cypress`/`golden_tree`/`weeping_willow`).
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK; real OpenGL `验证记录/goal_20261121/wave7_verify`: **6/6 PASS**, zero script errors, both PNGs visually verified.
+
+## 2026-11-21 Wave 8 (Journal Simplification & Progressive Disclosure, Night Lantern Ground Halos, Mood Popover Lantern Fix)
+- **UX Simplification (`J` 河湾手记)**:
+  - `scripts/ui/city_creation_creative_prompts_page.gd`, `scripts/ui/city_creation_scenery_foldout.gd`, `scripts/ui/city_creation_historical_tasks.gd`, `scripts/ui/city_creation_free_journal.gd`, `scripts/ui/city_creation_progression_page.gd`: Folded secondary cards (`今日灵感`, `街景风物` including `星标存档框`, `旧城来信与纪念`) by default, removed duplicated subtitle line, simplified `开启轻量经营` copy, and added `⌂ 全景 · H` to `city_creation_city_summary_card.gd`.
+- **Night Visual Atmosphere**:
+  - `scripts/visual/city_creation_lantern_halos.gd`: Added single-MultiMesh soft amber ground light-wash pools (`暮夜暖晕`) beneath cottages, bridge ends, and landmarks at dusk/night (`blend_add`, zero shadow overhead, zero State writes).
+  - `scripts/ui/city_creation_mood_popover.gd`: Fixed `MoodLanternsBtn` to invoke `festival_lanterns.trigger()` and auto-close popover.
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK; real OpenGL `验证记录/goal_20261121/wave8_verify`: **8/8 PASS**, zero script errors, all 3 PNGs visually audited.
+
+## 2026-11-22 Wave 9 (Full-System Architecture Decoupling, LivingWorld Quality Registry, Auto-Mood Save-Switch & Festival Sync, Batch Edit Polish)
+- **System Decoupling & Quality Governance**:
+  - `scripts/visual/city_creation_living_world.gd` + `scripts/ui/city_creation_paper_hud.gd` (-15 lines): Decoupled all 16 read-only 3D living world ecosystem layers out of PaperHUD into a single centralized `LivingWorldRegistry` with 3 player-selectable density tiers (`rich` 16 / `balanced` 12 / `minimal` 5, toggling both `visible` and `set_process` cleanly) and a unified `report()` API.
+  - `scripts/ui/city_creation_atmosphere_options.gd` + `scripts/ui/city_creation_guide_panel.gd`: Added compact `生态氛围` (`丰富 / 轻盈 / 极简`) switcher inside F1 Handbook.
+- **Cross-System Continuity & Bug Fixes**:
+  - `scripts/ui/city_creation_soundtrack_bar.gd`: Fixed `auto_mood` to watch `festival_lanterns.active` (auto-cueing Suite 12 《灯市圆舞》 when launching Festival Lanterns) and seamlessly resume the matching suite after switching saves via `Ctrl+O` instead of dropping silent.
+  - `scripts/visual/city_creation_water_ripple_toy.gd`: Added save-switch `city_id` guard to clear active water ripples cleanly when loading another town.
+  - `scripts/ui/city_creation_batch_edit_bar.gd`: Added crisp active highlight (`UI.GOLD` border / primary style) for the currently staged palette swatch or `✦ 雅致错落`.
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK; real OpenGL + WASAPI `验证记录/goal_20261121/wave9_verify_v3`: **9/9 PASS**, zero script errors, both PNGs visually verified.
+
+## 2026-11-24 Artisan Resources, 20 SFZ Suites, Modular Block Docs & Visual Fixes
+- **Artisan Materials & Visual Polish**:
+  - Expanded `tools/generate_artisan_textures.py` + `资源/材质纹理/` from 4 -> 8 seamless 512x512 textures (`手凿暖石墙面.png`, `青黛石板肌理.png`, `古道石砖铺装.png`, `亚麻织布帐篷.png`); wired `stone`/`slate` into `city_creation_wall_material.gd`, `terracotta` glaze into `creation_roof_tiles_body.gdshaderinc` + `renderer.gd` + `city_creation_ancient_roof_finish.gd`, `cobble` into `creation_road.gdshader`, and `linen` into `city_creation_river_boats.gd`.
+  - Added 19th LivingWorld layer `scripts/visual/city_creation_meadow_wildflowers.gd` (4-season meadow wildflower clusters + riverside timber mooring posts), registered in `city_creation_living_world.gd`.
+  - Fixed strict GDScript parse error (`is_persp: bool`), lifted & refined night moon scale/elevation, and fixed inverted `UV.y` cumulus cloud silhouette in `scripts/visual/city_creation_painterly_clouds.gd`.
+- **Music & Audio Comfort**:
+  - Composed & SFZ-rendered 4 new 4-stem interactive suites in `tools/compose_resonance_suites.py` (`hearthside_bakery`, `moonlit_pavilion`, `wind_chime_courtyard`, `lantern_observatory`), bringing `20261121_crafted_suites` to **20 suites** (all peak bounds 0.19-0.43 < 0.68).
+  - Added independent Nature Ambience volume control (`user_scale`) in `city_creation_ambience.gd`, exposed in `city_creation_soundtrack_bar.gd` & `city_creation_quick_music_popover.gd` (now 324px wide, dynamic 20-suite badge, and live 4-dot spatial voice strip).
+- **Building & View Comfort**:
+  - Expanded `city_creation_artisan_swatches.gd` from 8 -> 12 curated palettes + 1-click Undoable `✦ 随韵微调`; added 3 clickable camera bookmark slots in `city_creation_mood_popover.gd`.
+- **Modular Block Documentation**:
+  - Created `文档/区块/` (`01_美术与材质.md` .. `05_工程与验收.md` + `GPT接力提示词包.md`) and upgraded `AI_START_HERE.md`, `PROJECT.md`, and `文档/README.md` with an AI single-block task router.
+- **Verification**: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK, `check_doc_links.py` 0 missing files/anchors across 116 docs / 552 links; headless Godot `legacy_roundtrip` 375/375, `road_closure` 29/29, `tactile_ui_theme` 8/8; real OpenGL+WASAPI `验证记录/artisan_polish_20261124/verify_polish.gd` 39/39 PASS with visual inspection of all 6 PNGs.
+
+## 2026-11-24 /goal Deep Expansion (Waves A-D: 10 Textures, 21 Living Layers, World Toys 3.0, 24 SFZ Suites)
+- **Wave A (Art & Material Craft)**:
+  - Expanded `资源/材质纹理/` from 8 -> 10 seamless 512x512 textures (`锻铁古铜肌理.png` `bronze` for `Kind.METAL`/weathervanes/landmarks + `彩釉花砖肌理.png` `mosaic` for landmark plaza trim).
+  - Upgraded `city_creation_placed_landmark_mesh.gd` with artisan textures (`terracotta`, `slate`, `timber`, `bronze`, `mosaic`) and `creation_water.gdshader` with delicate nocturnal moonbeam river shimmer.
+  - Added 20th LivingWorld layer `scripts/visual/city_creation_roof_craft.gd` (breeze-pivoting bronze roof weathervanes with dedup guard against `artisan_rf_stats.vane` + woven-linen street awnings).
+- **Wave B (Living Town & World Toys 3.0)**:
+  - Added 21st LivingWorld layer `scripts/visual/city_creation_rain_umbrellas.gd` (pastel woven-linen umbrellas that unfurl over walking citizens during `sun_shower` and fold cleanly when clear).
+  - Upgraded `city_creation_water_ripple_toy.gd` + `city_creation_river_boats.gd` + `city_creation_meadow_wildflowers.gd` to World Toys 3.0 (river boat tap -> lantern flash & golden ripple; landmark tap -> golden resonance ring; water tap -> ripples & koi lure; wildflower tap -> blossom ring & harp chime).
+- **Wave C (24 SFZ Suites & Music UX)**:
+  - Composed & SFZ-rendered 4 more 4-stem suites (`winter_hearth_bells`, `courtyard_lute_serenade`, `brass_carillon_march`, `twilight_meadow_elegy`) -> **24 original crafted spatial suites** (peak bounds 0.17-0.43 < 0.68).
+  - Upgraded `city_creation_soundtrack_bar.gd` & `city_creation_quick_music_popover.gd` with 24-suite support, crisp CJK-safe glyphs, and clear spatial voice awakening guidance tooltips.
+- **Wave D (Modular Block Docs & Holistic Verification)**:
+  - Synchronized `文档/区块/01~04` and `PROJECT.md` to 10 textures / 21 living layers / World Toys 3.0 / 24 suites.
+  - Verified: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK, `check_doc_links.py` 0 missing files/anchors across 116 docs; Godot headless 556/556 PASS (`legacy_roundtrip` 375/375, `placed_landmarks` 70/70, `road_closure` 29/29, `chemistry_preview` 74/74, `tactile_ui_theme` 8/8); real OpenGL+WASAPI `verify_holistic_final.gd` 34/34 PASS with visual audit of all 5 PNGs.
+
+[2026-11-24 21:50] Goal Wo.txt Real-Player Playtest Fixes (All 9 Issues Closed & Verified):
+- Camera 3D Perspective: switched default creative camera to 30deg perspective (`city_creation_camera_rig.gd`, `demo.gd`, `chord_tour.gd`) with `MoodProjectionBtn` toggle (`立体/正交`), calibrated sky clouds (`painterly_clouds.gd`) & perspective LOD (`balcony_detail.gd`, `citizen_gait.gd`).
+- Daylight & Stone Bridge Shadows: `project.godot` 4096 shadow map + Soft High; `city_creation_environment.gd` fixed `shadow_normal_bias` 5.0->1.15 & upgraded to 4-split PSSM.
+- Steam/Clockwork Roof & Rooftop Conservatory: `creation_conservatory_glass.gdshader` `depth_draw_never`; `city_creation_conservatory.gd` narrowed rooftop winter garden onto flat mansard deck with 0.30m embedded stone/iron plinth; `city_creation_clockwork.gd` skips dormers on conservatory cells while preserving mansard mesh query contract.
+- Curve Road Preview & Relaxed Frontage & Speed: `city_creation_road_center_arc.gd` + `city_creation_road_tool.gd` live straight preview from point 1->cursor before click 2; `city_creation_frontage.gd` relaxed passing-street shoulder + auto entrance link; `city_creation_road_draft_field.gd` 0.12m/320px raster (~3.6ms) + 28ms live preview throttle.
+- Zero Global Refresh & O(1) Roof Craft: decoupled 14 living/weather layers from global `city.revision` with per-slot deterministic seeding (`pond_koi`, `meadow_wildflowers`, `waterfront_reeds`, `canopy_drift`, `garden_butterflies`, `weather_visual`, etc.); O(1) grid obstacle lookup in `city_creation_roof_craft.gd`.
+- Tiny-Town Music Dark-Line: Suite 0 lock for <=3 houses, 0.72 whisper intimacy scale (`background=1.0, body/motion/detail=0.0`), rate-limited enclosed-space resonance cue.
+- Verification: `check_ai_harness.py` PASS, `test_ai_harness.py` 13/13 OK, 13 headless Godot suites 776+ assertions 0 failures (`road_center_arc`, `clockwork_roof_query`, `frontage_walk`, `market_frontages`, `legacy_roundtrip`, etc.), live OpenGL+WASAPI `verify_wo_txt_fixes.gd` 34/34 PASS (`user://` untouched byte-for-byte) + 6 PNGs visually audited.

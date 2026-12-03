@@ -17,7 +17,7 @@ func target(demo,at:Vector2)->Dictionary:
 		else:
 			var distance:=1.4*1.4
 			for plant:Dictionary in demo.state.plants:
-				if plant.kind not in ["olive","cypress","golden_tree"]:continue
+				if plant.kind not in ["olive","cypress","golden_tree","weeping_willow","pink_flower","white_flower","yellow_flower"]:continue
 				var p:=Vector2(plant.position[0],plant.position[1]);var gap:=p.distance_squared_to(at)
 				if gap<distance:distance=gap;origin=p;kind="tree";key=str(plant.id)
 	return {} if kind.is_empty() else {"kind":kind,"key":key,"at":origin}
@@ -57,7 +57,7 @@ static func play_note(music,plan:Dictionary)->bool:
 		if plan.world_kind=="tree":
 			var present:=false;var source:=str(plan.get("source_id",""))
 			for plant:Dictionary in city.plants:
-				if (source.is_empty() or str(plant.id)==source) and plant.kind in ["olive","cypress","golden_tree"] and Vector2(plant.position[0],plant.position[1]).distance_squared_to(plan.position)<.01:present=true;break
+				if (source.is_empty() or str(plant.id)==source) and plant.kind in ["olive","cypress","golden_tree","weeping_willow","pink_flower","white_flower","yellow_flower"] and Vector2(plant.position[0],plant.position[1]).distance_squared_to(plan.position)<.01:present=true;break
 			if not present:return false
 		# Resolve on execution, so a queued touch crossing a phrase or key
 		# change cannot play the previous chord after the score has moved on.
@@ -96,6 +96,8 @@ func update(demo,delta:float)->void:
 		demo.town.water_material.set_shader_parameter("travel_ripple_time",age)
 		demo.town.water_material.set_shader_parameter("travel_ripple_strength",exp(-age*2.))
 	elif pulse.kind=="tree":
+		if age<=delta*1.5 and demo.town.wildlife!=null:
+			demo.town.wildlife.uproot_near(pulse.at,4.2)
 		for material:Material in demo.town.foliage._materials.values():
 			if material is ShaderMaterial:
 				material.set_shader_parameter("touch_at",pulse.at)

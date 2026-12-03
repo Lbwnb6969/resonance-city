@@ -15,7 +15,7 @@ func _process(_delta:float)->void:
 	if is_instance_valid(button) and button.is_visible_in_tree():refresh()
 func choose()->void:
 	if choosing or demo.edit_pending() or demo.gallery.busy:return
-	if demo.save_blocked:demo._message("原作品读取失败，石阶未更改。");refresh();return
+	if demo.save_blocked:demo._message("原存档读取失败，石阶未更改。");refresh();return
 	var city:RefCounted=demo.state;var revision:int=city.revision;var epoch:int=city._wish_epoch;var value:=not Keys.selected(city)
 	choosing=true;refresh()
 	if value and city.snapshot().schema<Keys.SCHEMA:

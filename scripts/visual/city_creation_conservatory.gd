@@ -78,9 +78,16 @@ func build(renderer,root: Node3D,house: Dictionary,plan: Dictionary) -> void:
 	var bounds: Rect2 = plan.bounds
 	var along_x := str(plan.axis)=="x"
 	var center: Vector2 = plan.center
-	var floor_y := float(plan.base_y)+FLOOR_OFFSET
+	var on_roof: bool = bool(plan.get("on_roof", false))
+	var floor_y := float(plan.base_y) + (-0.04 if on_roof else FLOOR_OFFSET)
 	var half := (bounds.size.y if along_x else bounds.size.x)*0.5-0.11
+	if on_roof:
+		# Keep rooftop winter garden comfortably inside the flat upper mansard deck (±0.72m)
+		# so its sidewalls never overhang the steep lower mansard slope into mid-air.
+		half = minf(half, 0.64)
 	var length := (bounds.size.x if along_x else bounds.size.y)-0.20
+	if on_roof:
+		length = maxf(0.8, length - 0.16)
 	var low := -length*0.5
 	var high := length*0.5
 	var iron: Material = renderer._material(Color("34524a"),0.76)
@@ -89,6 +96,13 @@ func build(renderer,root: Node3D,house: Dictionary,plan: Dictionary) -> void:
 	var frame := Node3D.new()
 	frame.name="ConservatoryIronAndPlants"
 	root.add_child(frame)
+	if on_roof:
+		# Solid seated iron/slate parapet plinth descending into the mansard crown
+		# so rooftop greenhouses sit 100% grounded with zero air gap from any camera angle.
+		var curb_size := Vector3(length + 0.16, 0.30, half * 2.0 + 0.16) if along_x else Vector3(half * 2.0 + 0.16, 0.30, length + 0.16)
+		renderer._box(frame, curb_size, Vector3(center.x, floor_y - 0.13, center.y), iron)
+		var deck_size := Vector3(length + 0.06, 0.05, half * 2.0 + 0.06) if along_x else Vector3(half * 2.0 + 0.06, 0.05, length + 0.06)
+		renderer._box(frame, deck_size, Vector3(center.x, floor_y + 0.025, center.y), rim)
 	var parts := 0
 	# Five or fewer structural ribs: one at each original cell boundary.
 	var ribs: Array = [low]

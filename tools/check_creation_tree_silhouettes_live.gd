@@ -1,6 +1,6 @@
 extends SceneTree
 const Foliage=preload("res://scripts/visual/city_creation_foliage.gd")
-const Baseline=preload("res://tests/fixtures/published_baselines/vegetation_remake_20261106/baseline/foliage_adapter.gd")
+const Baseline=preload("res://验证记录/PlayTest/vegetation_remake_20261106/baseline/foliage_adapter.gd")
 const Rig=preload("res://scripts/visual/city_creation_environment.gd")
 var failures:Array=[]
 var checks:=0

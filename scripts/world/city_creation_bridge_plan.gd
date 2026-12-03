@@ -63,11 +63,59 @@ static func apply(city: RefCounted,road: Dictionary,samples: Array,stones: Array
 		sample.y=height
 	return result
 
+static func pastoral_runs(profile: Dictionary) -> Array:
+	var samples: Array = profile.get("samples", [])
+	if samples.size() < 3: return []
+	var covered: Array = profile.get("bridge_runs", []) + profile.get("stepping_runs", [])
+	var result: Array = []
+	var cursor := 0
+	while cursor < samples.size():
+		if not bool(samples[cursor].get("bridge", false)): cursor += 1; continue
+		var first := cursor
+		while cursor + 1 < samples.size() and bool(samples[cursor + 1].get("bridge", false)): cursor += 1
+		var last := cursor
+		cursor += 1
+		if first == 0 or last == samples.size() - 1: continue
+		var low := float(samples[first].distance)
+		var high := float(samples[last].distance)
+		if high - low < 0.8: continue
+		var skip := false
+		for span: Dictionary in covered:
+			var s0 := float(span.get("start", 0.0))
+			var s1 := float(span.get("end", span.get("finish", 0.0)))
+			if s0 <= high and s1 >= low: skip = true; break
+		if skip: continue
+		var deck := maxf(float(samples[first].y), float(samples[last].y))
+		for idx in range(first, last + 1): deck = maxf(deck, float(samples[idx].y))
+		result.append({
+			"id": str(profile.get("id", "road")) + "/pastoral_timber/" + str(first),
+			"family": "pastoral_timber",
+			"start": low,
+			"end": high,
+			"deck_y": deck,
+			"width": float(profile.get("width", 1.25)),
+			"arch_count": 0,
+			"samples": samples,
+		})
+	return result
+
 static func _point(samples: Array,arc: float) -> Dictionary:
-	for index in range(samples.size()-1):
-		if arc>float(samples[index+1].distance): continue
-		var a: Vector2=samples[index].xz
-		var b: Vector2=samples[index+1].xz
-		var ratio := clampf((arc-float(samples[index].distance))/maxf(.000001,float(samples[index+1].distance)-float(samples[index].distance)),0.0,1.0)
-		return {"at":a.lerp(b,ratio),"tangent":(b-a).normalized()}
-	return {"at":samples[-1].xz,"tangent":(Vector2(samples[-1].xz)-Vector2(samples[-2].xz)).normalized()}
+	var n := samples.size()
+	if n < 2:
+		return {"at": samples[0].xz if n == 1 else Vector2.ZERO, "tangent": Vector2.RIGHT}
+	var lo := 0
+	var hi := n - 2
+	if arc > float(samples[n - 1].distance):
+		return {"at": samples[-1].xz, "tangent": (Vector2(samples[-1].xz) - Vector2(samples[-2].xz)).normalized()}
+	while lo < hi:
+		var mid := (lo + hi) >> 1
+		if arc > float(samples[mid + 1].distance):
+			lo = mid + 1
+		else:
+			hi = mid
+	var a: Vector2 = samples[lo].xz
+	var b: Vector2 = samples[lo + 1].xz
+	var d0 := float(samples[lo].distance)
+	var d1 := float(samples[lo + 1].distance)
+	var ratio := clampf((arc - d0) / maxf(0.000001, d1 - d0), 0.0, 1.0)
+	return {"at": a.lerp(b, ratio), "tangent": (b - a).normalized()}

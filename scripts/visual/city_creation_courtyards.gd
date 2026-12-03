@@ -166,6 +166,7 @@ func install(renderer: Node3D,prepared: Dictionary) -> void:
 			root.add_child(paving)
 		if not plan.get("fountain",{}).is_empty(): _fountain(root,plan.fountain,float(row.fountain_y))
 		renderer._merge_meshes(root)
+		preload("res://scripts/visual/city_creation_linen_canopy_craft.gd").install_courtyard_trellis(renderer,root,plan)
 		roots[id] = root
 		build_count+=1
 	for id: String in roots.keys():

@@ -33,6 +33,13 @@ func setup(owner: Node, theme_players: Array, concert_player: AudioStreamPlayer,
 		var player: AudioStreamPlayer = effects[index]
 		var short_bus := _make_bus(prefix+"Short%d" % index,player.bus)
 		short_bus.filter.cutoff_hz=1600.
+		var short_reverb := AudioEffectReverb.new()
+		short_reverb.room_size = 0.42
+		short_reverb.damping = 0.68
+		short_reverb.wet = 0.18
+		short_reverb.dry = 0.88
+		short_reverb.hipass = 0.14
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(short_bus.name), short_reverb)
 		_effect_panners[player.get_instance_id()]=short_bus.effect
 		_effect_sources[player.get_instance_id()]=Vector2.INF
 		_effect_players[player.get_instance_id()]=player

@@ -1,9 +1,9 @@
 extends SceneTree
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Heights=preload("res://scripts/visual/city_creation_road_surface_heights.gd")
-const OldHeights=preload("res://tests/fixtures/published_baselines/road_publish_hotspots_20261106/reference/road_surface_heights.gd")
-const OldBed=preload("res://tests/fixtures/published_baselines/road_publish_hotspots_20261106/reference/shore_road_bed.gd")
-const ParentBed=preload("res://tests/fixtures/published_baselines/road_publish_hotspots_20261106/reference/shore_road_bed_parent.gd")
+const OldHeights=preload("res://验证记录/PlayTest/road_publish_hotspots_20261106/reference/road_surface_heights.gd")
+const OldBed=preload("res://验证记录/PlayTest/road_publish_hotspots_20261106/reference/shore_road_bed.gd")
+const ParentBed=preload("res://验证记录/PlayTest/road_publish_hotspots_20261106/reference/shore_road_bed_parent.gd")
 const Shore=preload("res://tools/fixtures/city_creation_shore_road_fixture.gd")
 const Banks=preload("res://tools/fixtures/city_creation_bridge_banks_fixture.gd")
 var checks:=0

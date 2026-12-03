@@ -28,18 +28,13 @@ func _run() -> void:
 	until=Time.get_ticks_msec()+4000
 	while (fposmod(demo.music._playback_clock(),3.0)<0.4 or fposmod(demo.music._playback_clock(),3.0)>0.7) and Time.get_ticks_msec()<until: await process_frame
 	demo._after_edit(demo.state.set_district_style("d1","market"),"terrace",false)
-	var motion:=InputEventMouseMotion.new()
-	motion.position=demo.district_adaptive_button.get_global_rect().get_center();motion.global_position=motion.position
-	root.push_input(motion)
 	for i in range(4): await process_frame
-	var panel: Rect2=demo.district_panel.get_global_rect()
 	var toolbar_y: float=demo.tool_buttons[0].get_global_rect().position.y
-	_check(demo.music.district_music_report().pending and demo.district_music_status.text.contains("等待下一乐句"),"actual pending label is visible during layout stress")
-	_check(panel.end.y<toolbar_y and panel.end.x<=1024,"48-character house name and pending arrangement stay above 1024 toolbar")
-	_check(demo.district_adaptive_button.get_theme_color("font_hover_pressed_color")==demo.UI.INK,"enabled hovered checkbox keeps readable ink text")
+	_check(demo.music.district_music_report().pending and demo.tool_options.get_status("district_music_status").contains("等待下一乐句"),"actual pending label is visible during layout stress")
+	_check(demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")==null,"LegacyToolOptions removed in arrangement layout")
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(OUT+"/1024长名与待奏.png")
-	var facts={"panel":[panel.position.x,panel.position.y,panel.size.x,panel.size.y],"toolbar_y":toolbar_y,"status":demo.district_music_status.text,"display":DisplayServer.get_name()}
+	var facts={"toolbar_y":toolbar_y,"status":demo.tool_options.get_status("district_music_status"),"display":DisplayServer.get_name()}
 	demo.music.set_process(false)
 	for p: AudioStreamPlayer in demo.music._players.values(): p.stop()
 	for p: AudioStreamPlayer in demo.music._effects: p.stop()

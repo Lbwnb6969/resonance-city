@@ -1,9 +1,15 @@
 extends RefCounted
 ## Vertex alpha pins canvas edges and flower roots. Solids never use this material.
 const WindShader=preload("res://scripts/visual/shaders/creation_soft_wind.gdshader")
+const ArtisanTextures=preload("res://scripts/visual/city_creation_artisan_textures.gd")
 static func material(color:Color,cloth:bool=false)->ShaderMaterial:
 	var result:=ShaderMaterial.new();result.shader=WindShader
 	result.set_shader_parameter("tint",color);result.set_shader_parameter("cloth",cloth)
+	if cloth:
+		var linen:Texture2D=ArtisanTextures.get_texture("linen")
+		if linen!=null:
+			result.set_shader_parameter("linen_texture",linen)
+			result.set_shader_parameter("use_linen_texture",true)
 	return result
 static func weighted_mesh(source:Mesh,cloth:bool=false)->ArrayMesh:
 	var result:=ArrayMesh.new()

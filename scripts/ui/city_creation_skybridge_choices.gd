@@ -14,7 +14,7 @@ func setup(owner:RefCounted,parent:Control)->void:
 func choose(enabled:bool)->void:
 	var demo=pop.demo
 	if choosing or not row.is_visible_in_tree() or demo.edit_pending() or demo.gallery.busy:return
-	if demo.save_blocked:demo._message("原作品读取失败，云廊未更改。");return
+	if demo.save_blocked:demo._message("原存档读取失败，云廊未更改。");return
 	var city:RefCounted=demo.state;var id:String=pop.target_house_id;var revision:int=city.revision;var epoch:int=city._wish_epoch
 	if Span.selected(demo.town._house_record(id))==enabled:return
 	choosing=true
@@ -24,9 +24,10 @@ func choose(enabled:bool)->void:
 		if demo.state!=city or city.revision!=revision or city._wish_epoch!=epoch:choosing=false;return
 	var result:Dictionary=city.set_house_skybridge_span(id,enabled);choosing=false;demo._after_edit(result,"room",true,id);pop.refresh()
 func _process(_delta:float)->void:
+	if pop.demo==null or pop.demo.get("town")==null:return
 	var house:Dictionary=pop.demo.town._house_record(pop.target_house_id)
 	row.visible=pop.card.visible and not house.is_empty() and (Span.supported(pop.demo.state,house) or Span.selected(house))
 	if not row.visible:return
 	for enabled:bool in buttons:
 		buttons[enabled].set_pressed_no_signal(Span.selected(house)==enabled);buttons[enabled].disabled=choosing
-		buttons[enabled].tooltip_text="两端房间中心最远九米；同高对齐并留足净空时相接，可撤销。" if enabled else "保留原跨度规则；已获章程权益保持。"
+		buttons[enabled].tooltip_text="两端房间中心最远九米；同高对齐并留足净空时相接，可撤销。" if enabled else "保留原跨度规则；已获章程效果照常保留。"

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley;
 #include "res://scripts/visual/shaders/creation_safe_math.gdshaderinc"
 // Original Godot glazing. TG's window-glass Gbuffer/reflection pipeline is
 // reference only: this transparent greenhouse does not import that renderer.

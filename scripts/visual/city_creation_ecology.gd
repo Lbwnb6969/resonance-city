@@ -33,9 +33,7 @@ func refresh(renderer: Node3D)->void:
 		festive_houses[id]=festive[-1]
 		flowers.append(tier if role=="residential" else 0)
 		if renderer.resonance.rigs.has(id):
-			var rig: Dictionary=renderer.resonance.rigs[id];var amount:=float(tier)/3.
-			if not is_equal_approx(float(rig.get("harmony",-1.)),amount):
-				rig.harmony=amount;rig.material.set_shader_parameter("harmony",amount)
+			renderer.resonance.set_harmony(id, float(tier)/3.)
 	var wildlife_signature:=hash([geometry,city.plants,nectar])
 	var festive_signature:=hash([geometry,festive])
 	var flower_signature:=hash([geometry,flowers])

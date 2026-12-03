@@ -9,6 +9,7 @@ class Host extends Node3D:
 	var journal:RefCounted
 	var signatures:RefCounted
 	var ledger:RefCounted
+	var spatial_popover:RefCounted
 	var tool:=0
 class Presenter extends RefCounted:
 	var calls:=0
@@ -20,11 +21,16 @@ func check(ok:bool,label:String)->void:
 	checks+=1
 	if not ok:failures.append(label);push_error(label)
 func run()->void:
+	var out:="res://验证记录/spatial_scroll_%d" % Time.get_ticks_usec()
+	for arg:String in OS.get_cmdline_user_args():
+		if arg.begins_with("--out-dir="):out=arg.trim_prefix("--out-dir=").simplify_path()
+	if not out.begins_with("res://验证记录/") or DirAccess.dir_exists_absolute(out) or DirAccess.make_dir_recursive_absolute(out)!=OK:
+		push_error("Spatial scroll requires a fresh directory under 验证记录/");quit(1);return
 	var host:=Host.new();root.add_child(host)
 	host.camera=Camera3D.new();host.add_child(host.camera);host.camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	host.journal=Presenter.new();host.signatures=Presenter.new();host.ledger=Presenter.new()
 	var canvas:=Control.new();root.add_child(canvas);canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var pop:=Popover.new();pop.setup(host,canvas)
+	var pop:=Popover.new();pop.setup(host,canvas);host.spatial_popover=pop
 	var house:={"id":"selected","origin":[0.,0.],"cells":[{"x":0,"z":0,"level":0},{"x":0,"z":0,"level":3}]}
 	var neighbor:Dictionary={"id":"neighbor","origin":[0.,4.],"cells":[{"x":0,"z":0,"level":0}]}
 	host.state.houses.assign([house,neighbor]);var metrics:Array=[]
@@ -57,6 +63,9 @@ func run()->void:
 	check(book.blocks_world(inside) and not book.blocks_world(outside),"only the paper footprint consumes world pointer input")
 	book.close_page("journal");check(book.visible,"old journal link callback cannot close a newly selected other tab")
 	book.close_all();check(not book.visible and not book.blocks_world(inside),"closing releases the entire city")
-	FileAccess.open("res://验证记录/M08_cpu_geometry.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"metrics":metrics},"\t"))
+	var report:=FileAccess.open(out.path_join("report.json"),FileAccess.WRITE)
+	if report==null:
+		push_error("Cannot write spatial scroll report");quit(1);return
+	report.store_string(JSON.stringify({"checks":checks,"failures":failures,"metrics":metrics,"persistence":false},"\t"))
 	print("SPATIAL_SCROLL_CPU ",checks-failures.size(),"/",checks," ",failures)
 	host.free();canvas.free();await process_frame;quit(0 if failures.is_empty() else 1)

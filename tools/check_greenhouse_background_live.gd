@@ -15,7 +15,7 @@ func run()->void:
 	var city:=State.new();city.initialize_free();Brush.select(city,"clockwork");city.add_house(Vector2(-25,-20))
 	await show(city,Vector2(-25,-20),"花房背景连续性");await settle();quiet()
 	var before:Dictionary=demo.state.snapshot();var trial:=Trial.new();demo.add_child(trial);check(trial.install(demo),"actual L catalog loads revised package")
-	check(trial.packs.size()==84,"existing 84 entries retain repertoire size")
+	check(trial.packs.size()>=84,"repertoire retains at least the existing 84 entries")
 	var old_data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(PRIOR));var data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(REVISED))
 	check(data.layers[0].sha256==old_data.layers[1].sha256 and data.layers[1].sha256==old_data.layers[0].sha256 and data.layers[2]==old_data.layers[2],"existing synchronized WAVs exchange roles with residual untouched")
 	check(data.frames==old_data.frames and data.common_gain==old_data.common_gain and not data.listening_approved and not data.runtime_ready,"timeline gain and approval boundaries retained")

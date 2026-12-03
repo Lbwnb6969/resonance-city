@@ -24,6 +24,7 @@ var reference:Dictionary={}
 var ruler:Dictionary={}
 var arc_turn:=0.
 var reference_revision:=-1
+var _last_preview_msec:=0
 var closure:Dictionary={}
 var closure_audio=preload("res://scripts/audio/city_creation_road_closure_audio.gd").new()
 var trim=preload("res://scripts/ui/city_creation_road_trim_tool.gd").new()
@@ -40,15 +41,15 @@ func blocked()->bool:
 	return demo.camera_rig.strolling or demo.gallery.busy or demo.gallery.panel.visible or demo.guide.visible() or demo.ledger.visible() or demo.journal.panel.visible or demo.strum_hold.active()
 func set_mode(value:int)->void:
 	demo._cancel_draft();mode=value;demo.road_straight=mode==1
-	var options:OptionButton=demo.road_panel.find_child("RoadMode",true,false);options.select(mode)
+	if demo.tool_options!=null:demo.tool_options.select("RoadMode",mode,false)
 	demo.tactile_dock.refresh()
 func reset()->void:
 	trim.cancel()
 	phase="";pressed=false;dragged=false;raw.clear();locks.clear();control=Vector2.INF;arc_turn=0.;signature.clear();valid.clear();reference.clear();ruler.clear();guide.clear()
 	closure.clear();closure_audio.mark="";show_mode()
 func show_mode()->void:
-	var options:OptionButton=demo.road_panel.find_child("RoadMode",true,false)
-	options.select(effective if active() else mode);demo.tactile_dock._sync()
+	if demo.tool_options!=null:demo.tool_options.select("RoadMode",effective if active() else mode,false)
+	demo.tactile_dock._sync()
 func input(event:InputEvent)->bool:
 	if trim.input(event):return true
 	if active() and (demo.tool!=2 or blocked()):demo._cancel_draft()
@@ -60,8 +61,7 @@ func input(event:InputEvent)->bool:
 		if focus is LineEdit or focus is TextEdit:return false
 		if event.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and demo.tactile_dock.road_palette!=null and demo.tactile_dock.road_palette.opened.is_empty():
 			demo.tactile_dock.road_palette.step(1 if event.keycode==KEY_BRACKETRIGHT else -1);return true
-		if event.keycode in [KEY_1,KEY_2,KEY_3]:set_mode(event.keycode-KEY_1);return true
-		if event.keycode==KEY_R:set_mode(0 if mode==1 else 1);return true
+		if event.keycode==KEY_R:set_mode((mode + 1) % 3);return true
 		if event.keycode==KEY_TAB and active() and not pressed:
 			effective=1 if effective==2 else 2;phase="end" if effective==1 or control.is_finite() else "control";signature.clear();show_mode();update(true);return true
 		if event.keycode==KEY_ESCAPE and active():demo._cancel_draft();return true
@@ -114,11 +114,16 @@ func release()->void:
 func update(_force:bool=false)->void:
 	if not active():return
 	if blocked() or demo.tool!=2:demo._cancel_draft();return
+	var now_ms := Time.get_ticks_msec()
+	if not _force and now_ms - _last_preview_msec < 28:
+		return
 	var point:Vector2=demo._road_pointer_at();tail=point
 	if pressed and point.distance_to(start)>=.8:dragged=true
 	var precise:=effective==2 or effective==1 and not pressed and not dragged
-	var key:=[point,phase,effective,alt,demo.state.revision,demo.zoom,demo._selected_road_width(),demo.road_style,preload("res://scripts/world/city_creation_road_decoration.gd").selected(demo),precise,locks.size(),control,raw.size()]
+	var sig_pt: Vector2 = point if _force else point.snapped(Vector2.ONE * 0.06)
+	var key:=[sig_pt,phase,effective,alt,demo.state.revision,demo.zoom,demo._selected_road_width(),demo.road_style,preload("res://scripts/world/city_creation_road_decoration.gd").selected(demo),precise,locks.size(),control,raw.size()]
 	if signature==key and not _force:return
+	_last_preview_msec = now_ms
 	signature=key
 	if reference_revision!=demo.state.revision:reference=Ruler.road_reference(demo.state,start);reference_revision=demo.state.revision
 	ruler=Ruler.plan(start,Vector2.INF,point,reference,not alt) if precise and effective!=2 else {}
@@ -151,24 +156,32 @@ func update(_force:bool=false)->void:
 			var intersection:="θ %.1f°\n"%ruler.intersection.degrees if ruler.has("intersection") else ""
 			ruler.label=str(planned.label)+"\n"+intersection+str(planned.shape.label)
 	demo.road_draft_straight=effective==1
-	demo.road_preview.assign(valid.points)
-	demo.town.preview_road(demo.road_preview,bool(valid.ok),float(valid.width),bool(valid.get("bridge",false)),str(valid.style))
+	if effective==2 and phase=="control" and not control.is_finite() and ruler.has("preview_line") and (ruler.preview_line as Array).size()>=2:
+		demo.road_preview.assign(ruler.preview_line)
+		demo.town.preview_road(demo.road_preview,true,float(valid.width),false,str(valid.style))
+	else:
+		demo.road_preview.assign(valid.points)
+		demo.town.preview_road(demo.road_preview,bool(valid.ok),float(valid.width),bool(valid.get("bridge",false)),str(valid.style))
 	if effective==1:demo.town.preview_road_measure(demo.road_preview,demo.road_locked_segments)
 	demo.chemistry_brush.road(demo.road_preview,float(valid.width),str(valid.style),bool(valid.ok))
 	var anchors:Array[Vector2]=[demo.road_preview[0] if not demo.road_preview.is_empty() else start]
 	if effective==1 and dragged:anchors=locks.duplicate()
 	if effective==2 and control.is_finite():anchors.append(ruler.get("control",control))
 	var tip:Vector2=demo.road_preview[-1] if not demo.road_preview.is_empty() else point
-	var text:=hint() if valid.ok or path.size()<2 else str(valid.message)
+	var span_m:=0.
+	for i in range(demo.road_preview.size()-1):span_m+=demo.road_preview[i].distance_to(demo.road_preview[i+1])
+	var len_tag:="%.1f米 · "%span_m if span_m>=1.0 else ""
+	var text:=len_tag+(hint() if valid.ok or path.size()<2 else str(valid.message))
+	if valid.ok and bool(valid.get("bridge",false)):text="✦ 跨水成桥 · "+text
 	if valid.get("upgraded",false) or valid.get("no_op",false):text=str(valid.message)
 	guide.compass=ruler
 	if valid.ok:closure_audio.tick(ruler,tip)
 	guide.draw(anchors,tip,text)
-	demo.road_status.text=hint()
+	if demo.tool_options!=null:demo.tool_options.set_status("road",hint())
 func hint()->String:
-	if not active():return "1 自由画 · 2 直路 · 3 曲路 · 拖画或点击定点"
+	if not active():return "R 切换随手画、直路、曲路 · 拖画或点击定点"
 	if effective==0:return "拖动即铺路 · 松开完成整笔 · Esc 取消"
-	if phase=="control":return "点击圆心后松手 · 再移动定圆弧 · Tab直路 · Esc取消"
+	if phase=="control":return "移动预览第1→2点直线 · 点第二下定圆心再扫圆弧 · Tab直路 · Esc取消"
 	if pressed and dragged and effective==1:return "松开铺好 · 空格/右键锁段 · Esc 取消"
 	return "点终点铺好 · Tab %s · 右键取消"%("直路" if effective==2 else "曲路")
 func lock()->void:

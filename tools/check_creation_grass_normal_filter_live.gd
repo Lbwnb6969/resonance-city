@@ -26,7 +26,7 @@ func run()->void:
 	freeze_wind(0.);demo.process_mode=Node.PROCESS_MODE_DISABLED;Engine.time_scale=0.
 	var author:=var_to_bytes(demo.state.snapshot());var original:Shader=demo.town.meadow._material("lawn").shader if baseline_path.is_empty() else load(baseline_path);var candidate:Shader=load(shader_path)
 	check(candidate!=null,"candidate shader loaded")
-	check(original.code.split("void fragment()")[0]==candidate.code.split("void fragment()")[0] and original.code.split("void light()")[1]==candidate.code.split("void light()")[1],"vertex geometry/wind and direct light equation unchanged")
+	check(original.code.get_slice("void fragment()",0)==candidate.code.get_slice("void fragment()",0) and original.code.get_slice("void light()",1)==candidate.code.get_slice("void light()",1),"vertex geometry/wind and direct light equation unchanged")
 	var rows:Array=[]
 	for subject:String in ["close_day","court_day","far_day","close_night"]:
 		var close:=subject.begins_with("close");demo.focus=Vector3(-20,.20,-8) if close else Vector3(-24,.3,-10);demo.yaw=.25;demo.pitch=.38 if close else .8;demo.zoom=5. if close else (36. if subject=="far_day" else 18.);demo._update_camera()

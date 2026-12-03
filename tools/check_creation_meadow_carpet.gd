@@ -40,7 +40,7 @@ func _carpet_checks()->void:
 	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var uvs:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	var triangles:int=arrays[Mesh.ARRAY_INDEX].size()/3;var count:=0;var batches:=0;var roots_clear:=true;var contained:=true;var edge_rows:Array=[]
 	var pattern:=RegEx.new();pattern.compile("sqrt\\(detail\\)\\*mix\\(([0-9.]+),1\\.0,edge_height\\)")
-	var match_value:RegExMatch=pattern.search(FileAccess.get_file_as_string("res://scripts/visual/shaders/creation_lawn.gdshader"))
+	var match_value:RegExMatch=pattern.search(FileAccess.get_file_as_string("res://scripts/visual/shaders/creation_meadow_blades.gdshaderinc"))
 	var edge_factor:float=float(match_value.get_string(1)) if match_value!=null else -1
 	var radius:=0.0
 	for vertex:Vector3 in vertices:radius=maxf(radius,Vector2(vertex.x,vertex.z).length())

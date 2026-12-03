@@ -17,7 +17,8 @@ func run()->void:
 	for id:String in State.Biomes.IDS:
 		var city:=State.new();check(city.Biomes.create(city,id,"2026-10-21").ok,"create actual biome for music: "+id)
 		music.update_city(city)
-		var wanted:int={"sunny_banks":0,"terraced_peaks":4,"misty_archipelago":5,"sylvan_sanctuary":6,"starlight_nocturne":7,"daily_resonance":Palette.BIOME_MODES[int(city.Biomes.profile(city.biome_seed).voice)]}[id]
+		var voice_mode:int=Palette.BIOME_MODES[int(city.Biomes.profile(city.biome_seed).voice)]
+		var wanted:int={"sunny_banks":0,"terraced_peaks":4,"misty_archipelago":5,"sylvan_sanctuary":6,"starlight_nocturne":7}.get(id,voice_mode)
 		check(music.harmony_mode()==wanted,"actual city selects its required music key: "+id)
 		music.concert_active=true
 		check(music.harmony_mode()==wanted,"landmark keeps the same key: "+id)

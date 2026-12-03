@@ -5,6 +5,8 @@ const State=preload("res://scripts/world/city_creation_state.gd")
 const Brush=preload("res://scripts/world/city_creation_build_brush.gd")
 class MusicHost extends Node:
 	var _pluck_city:RefCounted
+	var _listener_focus:=Vector2(-25,-20)
+	var acoustic:Dictionary={"zoom":18.}
 class Host extends Node:
 	var music:Node
 	var clock:=1.
@@ -24,7 +26,7 @@ func run()->void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out));var began:=Time.get_ticks_msec()
 	var pointer:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://数据/音乐资产/active_game_music.json"))
 	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(pointer.sparse_trial.catalog))
-	var city:=State.new();city.initialize_free();var snapshot:=var_to_bytes(city.snapshot())
+	var city:=State.new();city.initialize_free();city.add_house(Vector2(-25,-20));city.add_house(Vector2(-17,-20));var snapshot:=var_to_bytes(city.snapshot())
 	var music:=MusicHost.new();music._pluck_city=city;var host:=Host.new();host.music=music;var seq:=Sequence.new();seq.configure(host,catalog.packs)
 	check(seq.rows.size()==catalog.packs.size(),"all active combined catalog rows signed and read")
 	var vectors:Dictionary={}
@@ -33,6 +35,15 @@ func run()->void:
 	for f:Dictionary in [{"era":"pastoral","values":[0.,0.,0.,0.],"code":"1-01"},{"era":"pastoral","values":[1.,0.,0.,0.],"code":"1-02"},{"era":"pastoral","values":[0.,1.,0.,0.],"code":"1-04"},{"era":"pastoral","values":[0.,0.,1.,0.],"code":"1-05"},{"era":"clockwork","values":[0.,0.,0.,1.],"code":"3-06"}]:
 		Brush.select(city,f.era);host.spatial_facts.era=Brush.current(city).era;seq.history=[f.values];var selected:=seq.select_next()
 		check(selected.name.begins_with(f.code) and selected.bundle_schema=="city_sparse_music_v2","actual catalog spatial selection "+f.code)
+	var fresh:=State.new();fresh.initialize_free();music._pluck_city=fresh;host.spatial_facts.era="pastoral"
+	check(seq.select_next().get("scene")=="first_home","the signed first-home row is eligible before placing a house")
+	music._pluck_city=city;music._listener_focus=Vector2(State.river_x(-20.),-20.)
+	check(seq.select_next().get("scene")=="river","the signed water scene wins near the real river")
+	music._listener_focus=Vector2(-42,-40)
+	check(seq.select_next().get("scene")=="meadow","the signed meadow scene wins in open land")
+	fresh.set_microclimate("sun_shower");music._pluck_city=fresh
+	check(seq.select_next().get("scene")=="sun_shower","the signed rain scene wins when real weather is rain")
+	music._pluck_city=city;music._listener_focus=Vector2(-25,-20)
 	seq.history=[];host.spatial_facts={"enclosure":.25,"flow":.5,"craft":.75,"highland":{"value":.9},"civic":.8};seq.observe()
 	check(seq.average()==[.25,.5,.75,.9,.8],"observation samples civic and highland separately")
 	host.clock=2.;host.spatial_facts={};seq.observe();check(seq.average()==[.125,.25,.375,.45,.4],"absent facts count as open space rather than stale affinity")
@@ -55,7 +66,7 @@ func run()->void:
 	var coverage:Array=[]
 	for era:String in ["pastoral","renaissance","clockwork","modern_eco"]:
 		Brush.select(city,era);host.spatial_facts.era=Brush.current(city).era;seq.configure(host,catalog.packs);seq.recent=[];seq.history=[[0.,0.,0.,0.]]
-		var eligible:Array=seq.rows.filter(func(row):return seq.era_fit.get(row.source_id,"")==era and row.get("automatic_candidate",true))
+		var eligible:Array=seq.rows.filter(func(row):return seq.era_fit.get(row.source_id,"")==era and row.get("automatic_candidate",true) and row.get("scene","")=="")
 		host.prepared.manifest.source_id=eligible[0].source_id;var seen:Dictionary={}
 		for turn in range(eligible.size()*2):
 			var next:=seq.select_next();var counts:=seq.play_counts.duplicate()

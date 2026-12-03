@@ -2,6 +2,9 @@ extends RefCounted
 const Choice=preload("res://scripts/world/city_creation_architecture_variants.gd")
 const Sites=preload("res://scripts/world/city_creation_porch_sites.gd")
 const Wall=preload("res://scripts/visual/city_creation_wall_material.gd")
+const Shapes=preload("res://scripts/visual/city_creation_architecture.gd")
+const PhaseLamp=preload("res://scripts/visual/city_creation_phase_lamp.gd")
+const Styles=preload("res://scripts/visual/city_creation_house_styles.gd")
 static func fixed(r,color:Color)->Material:
 	var key:="porch/fixed/"+color.to_html()
 	if not r.materials.has(key):
@@ -36,6 +39,8 @@ static func build(r,parent:Node3D,house:Dictionary)->void:
 		for p:Vector3 in mesh.mesh.get_faces():occupied.append(transform*p)
 	var diagnostics:Dictionary={}
 	var pose:=parent.global_transform.affine_inverse()*wall.global_transform;var sites:=Sites.plan(r.state,house,pose,occupied,diagnostics);var palette:Array=parent.get_meta("palette_colors");var seed_value:int=Choice.record(house,"porch").seed
+	if not sites.is_empty():
+		_entry_arch(r,wall,palette)
 	for row:Dictionary in sites:
 		var node:=Node3D.new();node.name="PorchSite";parent.add_child(node);node.transform=row.pose;node.set_meta("porch_site",row)
 		if key=="flower_pots":flowers(r,node,palette,seed_value)
@@ -48,9 +53,35 @@ static func build(r,parent:Node3D,house:Dictionary)->void:
 		for mesh:MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):faces.append_array(mesh.mesh.get_faces())
 		var shape:=ConcavePolygonShape3D.new();shape.backface_collision=true;shape.set_faces(faces);var collision:=CollisionShape3D.new();collision.shape=shape;body.add_child(collision)
 	parent.set_meta("porch_detail",{"version":1,"id":key,"active":not sites.is_empty(),"sites":sites,"dormant_reason":"frontage_site_unavailable" if sites.is_empty() else "","rejected":diagnostics if sites.is_empty() else {},"seed":seed_value,"cell_id":entry.cell_id,"side":entry.side})
+
+static func _entry_arch(r,wall:Node3D,palette:Array)->void:
+	var stone:Color=palette[0].lerp(Color("e6d8b8"),.48)
+	var courses:Array[Vector3]=[]
+	for i in range(7):
+		var a:=PI*float(i)/7.+.009
+		var b:=PI*float(i+1)/7.-.009
+		var inner:=Vector2(Styles.DOOR_HALF_CLEAR+.005,.097)
+		var outer:=Vector2(.432,.153 if i==3 else .140)
+		var spring:=Vector2(0,1.327)
+		var profile:=PackedVector2Array([spring+Vector2.from_angle(a)*inner,spring+Vector2.from_angle(a)*outer,spring+Vector2.from_angle(b)*outer,spring+Vector2.from_angle(b)*inner])
+		courses.append_array(Shapes._extrude(profile,.134 if i==3 else .108))
+	var arch:MeshInstance3D=r._triangles(wall,courses,stone)
+	arch.name="PorchStoneArch";arch.position.z=.173
+	arch.material_override=Wall.component(r,stone,Wall.Kind.STONE)
+	if wall.get_meta("door_lamp",false):return
+	var metal:=Wall.component(r,Color("6b6d5c"),Wall.Kind.METAL)
+	var lamp:=PhaseLamp.material(r,Color("d5ad71"),Color("ffbd70"),.45)
+	var at:=Vector3(Styles.DOOR_HALF_CLEAR+.15,1.14,.162)
+	r._box(wall,Vector3(.082,.118,.080),at,lamp).name="PorchAmberLamp"
+	for h:float in [-.066,.066]:r._box(wall,Vector3(.103,.018,.101),at+Vector3.UP*h,metal)
+	r._box(wall,Vector3(.02,.12,.023),at+Vector3(0,0,.042),metal)
+	wall.set_meta("door_lamp",true)
 static func flowers(r,parent:Node3D,p:Array,seed_value:int)->void:
 	var clay:=Wall.component(r,p[1].lightened(.10),Wall.Kind.TERRACOTTA)
 	r._cylinder(parent,.105,.145,.25,Vector3(0,.125,0),clay,12).name="PorchClayPot"
+	var lip:=Wall.component(r,p[1].lerp(Color("c69378"),.5),Wall.Kind.TERRACOTTA)
+	r._cylinder(parent,.115,.115,.026,Vector3(0,.021,0),lip,12).name="PorchPotFoot"
+	r._cylinder(parent,.144,.144,.019,Vector3(0,.222,0),lip,12).name="PorchPotRim"
 	r._cylinder(parent,.15,.15,.035,Vector3(0,.25,0),clay,12)
 	r._cylinder(parent,.128,.128,.008,Vector3(0,.271,0),fixed(r,Color("514339")),12)
 	for i in range(5):

@@ -100,7 +100,9 @@ static func place(city: RefCounted,kind: String,at: Vector2,moving: String="") -
 		var index: int=city._house_index(moving)
 		if index<0 or city.houses[index].get("signature","")!=kind:return city._fail("要移动的地标不存在")
 		# Only placement changes; all room IDs, work, stock and performance history survive.
-		city.houses[index].origin=house.origin;city.houses[index].base_y=house.base_y
+		var updated: Dictionary=city.houses[index].duplicate(true)
+		updated.origin=house.origin;updated.base_y=house.base_y
+		city.houses[index]=updated
 	city._commit(before,"放置地标" if moving.is_empty() else "移动地标")
 	return {"ok":true,"house_id":str(house.id),"message":("已免费放置 · " if moving.is_empty() else "已移动 · ")+NAMES[kind]}
 

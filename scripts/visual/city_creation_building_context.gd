@@ -13,6 +13,13 @@ const STEP := 0.30
 const PROFILE := 0.62
 const Towers = preload("res://scripts/world/city_creation_towers.gd")
 const Pitch=preload("res://scripts/world/city_creation_roof_pitch_geometry.gd")
+const PartyJoints=preload("res://scripts/visual/city_creation_party_joints.gd")
+const SteppedGuildhouse=preload("res://scripts/world/city_creation_stepped_guildhouse.gd")
+const CornerLoggia=preload("res://scripts/world/city_creation_corner_loggia.gd")
+const HouseHinge=preload("res://scripts/world/city_creation_house_hinge.gd")
+const RoofQuad=preload("res://scripts/visual/city_creation_roof_quad.gd")
+const RowRidge=preload("res://scripts/visual/city_creation_row_ridge.gd")
+const JoinedRoofCoords=preload("res://scripts/visual/city_creation_joined_roof_coordinates.gd")
 const SIDES := [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
 var _rows: Array = []
 var _bins: Dictionary = {}
@@ -24,6 +31,47 @@ var _cache: Dictionary = {}
 var tower_cells_by_house: Dictionary = {}
 var stats: Dictionary = {}
 var party_joints: Dictionary = {}
+const DEPENDENCY_BIN_SIZE := 8.
+var _dependency_key: Array = []
+var _dependency_bins: Dictionary = {}
+
+static func input_signature(city: RefCounted) -> int:
+	# The only road input in the roof/party-wall pass is the round tower's
+	# through-passage veto. Ordinary towers use adjacent authored rooms.
+	var roads: Array = city.roads if city.houses.any(func(h):return h.get("style","")=="round_tower") else []
+	return hash([city.houses,roads,city.districts])
+
+func dependency_houses(city:RefCounted,bounds:Dictionary,influence:Rect2)->Array:
+	var key := [city.get_instance_id(),city.revision]
+	if _dependency_key!=key:
+		_dependency_key=key
+		_dependency_bins.clear()
+		for index in range(city.houses.size()):
+			var rect:Rect2=bounds[str(city.houses[index].id)]
+			for tile:Vector2i in _dependency_tiles(rect):
+				var indices:Array=_dependency_bins.get_or_add(tile,[])
+				indices.append(index)
+	var hits:Dictionary={}
+	for tile:Vector2i in _dependency_tiles(influence):
+		for index:int in _dependency_bins.get(tile,[]):
+			hits[index]=true
+	var ordered:=hits.keys()
+	ordered.sort()
+	var nearby:Array=[]
+	for index:int in ordered:
+		var house:Dictionary=city.houses[index]
+		if influence.intersects(bounds[str(house.id)],true):
+			nearby.append(house)
+	return nearby
+
+static func _dependency_tiles(rect:Rect2)->Array[Vector2i]:
+	var tiles:Array[Vector2i]=[]
+	var first:=Vector2i((rect.position/DEPENDENCY_BIN_SIZE).floor())
+	var last:=Vector2i((rect.end/DEPENDENCY_BIN_SIZE).floor())
+	for z in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			tiles.append(Vector2i(x,z))
+	return tiles
 
 func copy_cache_from(source: RefCounted) -> void:
 	# Derived topology is immutable between authored house/road changes. Share it
@@ -41,10 +89,12 @@ func copy_cache_from(source: RefCounted) -> void:
 
 func prepare(houses: Array, roads: Array = [], city:Variant=null) -> void:
 	var started := Time.get_ticks_usec()
+	_dependency_key=[]
+	_dependency_bins.clear()
 	_rows.clear(); _bins.clear(); _by_key.clear()
 	_patches.clear(); _signatures.clear(); _joined.clear()
 	tower_cells_by_house = Towers.derive(houses,roads)
-	party_joints = preload("res://scripts/visual/city_creation_party_joints.gd").derive(houses)
+	party_joints = PartyJoints.derive(houses)
 	var ordered := houses.duplicate()
 	ordered.sort_custom(func(a,b): return str(a.id).naturalnocasecmp_to(str(b.id)) < 0)
 	for house: Dictionary in ordered:
@@ -62,19 +112,24 @@ func prepare(houses: Array, roads: Array = [], city:Variant=null) -> void:
 		_signatures[str(house.id)].append(["party_joints",party_joints[str(house.id)]])
 		var round_part:bool=house.get("assembly_part",{}).get("version",0)==1 and not Towers.RoundTower.for_house(house,houses,roads).is_empty()
 		var cells: Array = house.cells.duplicate()
-		var roof_family:String="stepped_guildhouse" if preload("res://scripts/world/city_creation_stepped_guildhouse.gd").authored(house) else ""
-		if preload("res://scripts/world/city_creation_corner_loggia.gd").authored(house):roof_family="corner_loggia_tower"
+		var roof_family:String="stepped_guildhouse" if SteppedGuildhouse.authored(house) else ""
+		if CornerLoggia.authored(house):roof_family="corner_loggia_tower"
+		var is_deformed := not is_zero_approx(HouseHinge.angle(house))
+		var h_yaw := float(house.get("yaw",0.))
+		var h_base_y := float(house.get("base_y",0.0))
+		var h_pitch := Pitch.degrees(house)
+		var h_pitch_temple := Pitch.temple(house)
+		if h_pitch>=0.:roof_family="pitch/"+str(h_pitch)
+		if not h_pitch_temple.is_empty():roof_family+="/temple/"+str(house.id)
+		var hid_str := str(house.id)
+		var ox := float(house.origin[0])
+		var oz := float(house.origin[1])
 		cells.sort_custom(func(a,b): return str(a.id).naturalnocasecmp_to(str(b.id)) < 0)
 		for cell: Dictionary in cells:
-			var center := Vector2(float(house.origin[0])+int(cell.x)*UNIT,float(house.origin[1])+int(cell.z)*UNIT)
-			var row := {"deformed":not is_zero_approx(preload("res://scripts/world/city_creation_house_hinge.gd").angle(house)),"yaw":float(house.get("yaw",0.)),"house_id":str(house.id),"cell_id":str(cell.id),"cell":cell.duplicate(true),"center":center,"level":int(cell.level),"base_y":float(house.get("base_y",0.0)),"key":str(house.id)+":"+str(cell.id)}
-			row["round_part"]=round_part
+			var center := Vector2(ox+int(cell.x)*UNIT,oz+int(cell.z)*UNIT)
+			var cid_str := str(cell.id)
+			var row := {"deformed":is_deformed,"yaw":h_yaw,"house_id":hid_str,"cell_id":cid_str,"cell":cell.duplicate(true),"center":center,"level":int(cell.level),"base_y":h_base_y,"key":hid_str+":"+cid_str,"round_part":round_part,"roof_family":roof_family,"pitch":h_pitch,"pitch_temple":h_pitch_temple}
 			_rows.append(row)
-			row["roof_family"]=roof_family
-			row["pitch"]=Pitch.degrees(house)
-			row["pitch_temple"]=Pitch.temple(house)
-			if row.pitch>=0.:row.roof_family="pitch/"+str(row.pitch)
-			if not row.pitch_temple.is_empty():row.roof_family+="/temple/"+str(house.id)
 			_by_key[row.key] = row
 			var bin := _bin(center,row.level)
 			if not _bins.has(bin): _bins[bin] = []
@@ -96,6 +151,7 @@ func prepare(houses: Array, roads: Array = [], city:Variant=null) -> void:
 	var next_cache: Dictionary = {}
 	var groups := 0
 	var regenerated := 0
+	var pending_groups: Array = []
 	for start: Dictionary in _rows:
 		if not tops.has(start.key) or visited.has(start.key): continue
 		var group: Array = []
@@ -118,15 +174,34 @@ func prepare(houses: Array, roads: Array = [], city:Variant=null) -> void:
 				var other := _neighbor_row(row,side,0,false)
 				if not other.is_empty(): signature.append(_record(other))
 		var saved: Dictionary = _cache.get(group_key,{})
-		if saved.get("signature",[]) != signature:
-			saved = {"signature":signature,"patches":_build_group(group,group_key)}
-			regenerated += 1
-		next_cache[group_key] = saved
-		for row: Dictionary in group:
-			_signatures[row.house_id].append(["roof_group",signature])
-			_joined[row.house_id] = bool(_joined[row.house_id]) or group.size()>1
-		for patch: Dictionary in saved.patches: _patches[patch.house_id].append(patch)
+		var needs_build: bool = saved.get("signature",[]) != signature
+		pending_groups.append({"group": group, "key": group_key, "signature": signature, "saved": saved, "needs_build": needs_build})
 		groups += 1
+	var rebuild_indices: Array[int] = []
+	for i in range(pending_groups.size()):
+		if bool(pending_groups[i].needs_build): rebuild_indices.append(i)
+	regenerated = rebuild_indices.size()
+	if regenerated >= 8:
+		var built: Array = []; built.resize(regenerated)
+		var build_fn := func(ri: int) -> void:
+			var entry: Dictionary = pending_groups[rebuild_indices[ri]]
+			built[ri] = _build_group(entry.group, entry.key)
+		var gid := WorkerThreadPool.add_group_task(build_fn, regenerated, 4, true, "RoofGroups")
+		WorkerThreadPool.wait_for_group_task_completion(gid)
+		for ri in range(regenerated):
+			var entry: Dictionary = pending_groups[rebuild_indices[ri]]
+			entry.saved = {"signature": entry.signature, "patches": built[ri]}
+	else:
+		for ri: int in rebuild_indices:
+			var entry: Dictionary = pending_groups[ri]
+			entry.saved = {"signature": entry.signature, "patches": _build_group(entry.group, entry.key)}
+	for entry: Dictionary in pending_groups:
+		var saved: Dictionary = entry.saved
+		next_cache[entry.key] = saved
+		for row: Dictionary in entry.group:
+			_signatures[row.house_id].append(["roof_group",entry.signature])
+			_joined[row.house_id] = bool(_joined[row.house_id]) or entry.group.size()>1
+		for patch: Dictionary in saved.patches: _patches[patch.house_id].append(patch)
 	_cache = next_cache
 	stats = {"cells":_rows.size(),"groups":groups,"regenerated":regenerated,"elapsed_ms":float(Time.get_ticks_usec()-started)/1000.0}
 
@@ -156,32 +231,49 @@ func _bin(center: Vector2,level: int) -> Vector3i:
 	return Vector3i(floori(center.x/UNIT),level,floori(center.y/UNIT))
 
 func _neighbor_row(row: Dictionary,side: Vector2i,offset: int,gaps: bool) -> Dictionary:
-	var target: Vector2 = row.center+Vector2(side)*UNIT
+	var row_center: Vector2 = row.center
+	var side_v := Vector2(side)
+	var target: Vector2 = row_center + side_v * UNIT
 	var bin := _bin(target,int(row.level)+offset)
-	var best: Dictionary = {}
+	var best_row: Dictionary = {}
 	var best_gap := INF
+	var best_gap_signed := 0.0
+	var row_key: String = row.key
+	var row_hid: String = row.house_id
+	var row_base_y: float = row.base_y
+	var row_round: bool = bool(row.get("round_part",false))
+	var row_rotated: bool = bool(row.deformed) or not is_zero_approx(float(row.yaw))
+	var max_gap := MAX_GAP + EPS if gaps else EPS
+	var is_zero_side := side == Vector2i.ZERO
 	for x in range(-1,2):
 		for z in range(-1,2):
-			for other: Dictionary in _bins.get(bin+Vector3i(x,0,z),[]):
-				if other.key == row.key: continue
-				if other.house_id!=row.house_id and (row.get("round_part",false) or other.get("round_part",false)):continue
-				if other.house_id!=row.house_id and (bool(other.deformed) or bool(row.deformed) or not is_zero_approx(float(other.yaw)) or not is_zero_approx(float(row.yaw))):continue
+			var bucket: Variant = _bins.get(bin+Vector3i(x,0,z))
+			if bucket == null: continue
+			for other: Dictionary in bucket:
+				if other.key == row_key: continue
+				if other.house_id!=row_hid:
+					if row_round or bool(other.get("round_part",false)): continue
+					if row_rotated or bool(other.deformed) or not is_zero_approx(float(other.yaw)): continue
 				# Floors from independently elevated houses never erase each
 				# other's walls or participate in one continuous roof group.
-				if absf(float(other.base_y)-float(row.base_y))>EPS: continue
-				var delta: Vector2 = other.center-row.center
+				if absf(float(other.base_y)-row_base_y)>EPS: continue
+				var delta: Vector2 = other.center-row_center
 				var gap := 0.0
-				if side == Vector2i.ZERO:
-					if delta.abs().x>EPS or delta.abs().y>EPS: continue
+				if is_zero_side:
+					if absf(delta.x)>EPS or absf(delta.y)>EPS: continue
 				else:
-					var along := delta.dot(Vector2(side))
-					var cross_axis := absf(delta.cross(Vector2(side)))
+					var along := delta.dot(side_v)
+					var cross_axis := absf(delta.cross(side_v))
 					gap = along-UNIT
-					if cross_axis>EPS or gap < -EPS or gap > (MAX_GAP+EPS if gaps else EPS): continue
-				if absf(gap)<best_gap:
-					best = other.duplicate(false)
-					best.gap = gap
-					best_gap = absf(gap)
+					if cross_axis>EPS or gap < -EPS or gap > max_gap: continue
+				var abs_gap := absf(gap)
+				if abs_gap<best_gap:
+					best_row = other
+					best_gap = abs_gap
+					best_gap_signed = gap
+	if best_row.is_empty(): return {}
+	var best := best_row.duplicate(false)
+	best.gap = best_gap_signed
 	return best
 
 func _build_group(group: Array,group_id: String) -> Array:
@@ -287,10 +379,10 @@ func _build_group(group: Array,group_id: String) -> Array:
 				var b: Vector3 = points[ix+1][iz]
 				var c: Vector3 = points[ix+1][iz+1]
 				var d: Vector3 = points[ix][iz+1]
-				vertices.append_array(preload("res://scripts/visual/city_creation_roof_quad.gd").vertices(a,b,c,d,sample) if gable.is_empty() else [a,c,b,a,d,c])
+				vertices.append_array(RoofQuad.vertices(a,b,c,d,sample) if gable.is_empty() else [a,c,b,a,d,c])
 		var patch:={"house_id":domain.row.house_id,"cell_id":domain.row.cell_id,"vertices":vertices,"surface":"roof","group_id":group_id,"bounds":rect,"base_y":base,"roof_kind":"union" if gable.is_empty() else "gable"}
 		if not gable.is_empty():
-			var ridge:=preload("res://scripts/visual/city_creation_row_ridge.gd").guide(gable,bounds,xs,zs,points)
+			var ridge:=RowRidge.guide(gable,bounds,xs,zs,points)
 			if not ridge.is_empty():patch.ridge_guide=ridge
 		result.append(patch)
 	if not gable.is_empty() and pitch!=0.:
@@ -322,7 +414,7 @@ func _build_group(group: Array,group_id: String) -> Array:
 		var vertices: Array[Vector3] = [a,b,c,a,c,d]
 		if edge.side==Vector2i.LEFT or edge.side==Vector2i.DOWN: vertices = [a,c,b,a,d,c]
 		result.append({"house_id":edge.row.house_id,"cell_id":edge.row.cell_id,"vertices":vertices,"surface":"fascia","group_id":group_id,"base_y":base,"side":edge.side})
-	preload("res://scripts/visual/city_creation_joined_roof_coordinates.gd").assign(result,gable,bounds,sample)
+	JoinedRoofCoords.assign(result,gable,bounds,sample)
 	return result
 
 func _row_gable(group: Array) -> Dictionary:

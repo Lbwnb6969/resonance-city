@@ -26,10 +26,12 @@ static func request_master_continuous(owner:Node,mode:int=0,content_id:String="b
 	return _request_data(owner,preload("res://scripts/audio/city_creation_master_performance.gd").prepare(mode,content_id))
 static func _request_data(owner:Node,data:Dictionary)->Dictionary:
 	if owner._pluck_city==null:return {"ok":false,"message":"请先打开用于预览的城市"}
-	if owner.get_node_or_null("GameMusicPlayer")!=null:return {"ok":false,"message":"请先结束当前候选试听"}
+	var conductor:=owner.get_node_or_null("AudioConductor") if owner!=null else null
+	if (conductor!=null and conductor.active_stem_player!=null and is_instance_valid(conductor.active_stem_player)) or owner.get_node_or_null("GameMusicPlayer")!=null:return {"ok":false,"message":"请先结束当前候选试听"}
 	if not data.ok:return data
 	var node:=owner.get_node_or_null("AuthoredScore")
 	if node==null:node=load("res://scripts/audio/city_creation_authored_score.gd").new();node.name="AuthoredScore";owner.add_child(node)
+	if conductor!=null:conductor.register_authored_score(node)
 	var reused:=preload("res://scripts/audio/city_creation_score_request_reuse.gd").find(owner,node,data)
 	if not reused.is_empty():return reused
 	if node.worker!=null:return {"ok":false,"message":"上一份谱材仍在准备"}
@@ -66,6 +68,8 @@ static func apply(owner:Node,roles:Dictionary,leader:String)->bool:
 		roles[stem].merge({"id":id,"base_id":id,"bank":"harmony","legato":false,"role":pair[1],"preset":data.document.id,"active":true,"gain_offset":0.,"layer":3 if pair[1]=="lead" else 1 if pair[1]=="foundation" else 2},true)
 	return true
 static func discard(owner:Node,data:Dictionary)->void:
+	var conductor:=owner.get_node_or_null("AudioConductor") if owner!=null else null
+	if conductor!=null:conductor.clear_authored()
 	var ready:Dictionary=owner.get_meta("authored_score_ready",{})
 	var active:Dictionary=owner.get_meta("authored_score",{})
 	if not ready.is_empty():release(owner,ready)
@@ -106,6 +110,8 @@ func _process(_delta:float)->void:
 	for key:String in ["duration","sections","dsp_signature","content_context","content_id","render_profile","internal_version","orchestration","declared_silence","affinity_preview"]:
 		if request_data.has(key):ready[key]=request_data[key]
 	if data.has("section_cues"):ready.section_cues=data.section_cues
+	var conductor:=owner.get_node_or_null("AudioConductor") if owner!=null else null
+	if conductor!=null:conductor.set_authored_ready(ready)
 	preload("res://scripts/audio/city_creation_score_playback.gd").ensure(owner)
 func _exit_tree()->void:
 	if worker!=null:worker.wait_to_finish();worker=null

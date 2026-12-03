@@ -36,7 +36,9 @@ static func build(r,root:Node3D,house:Dictionary)->void:
 				if z+offset<0. or z+offset>2.:continue
 				Parts.beam(r,node,Vector3(x,1.30,z),Vector3(x+(-.18 if x>0. else .18),1.56,z+offset),.055,wood)
 		r._box(node,Vector3(.075,.09,2.05),Vector3(x,1.58,1.0),wood).name="BoathouseCanopyWallPlate"
-		for z:float in [.45,1.55]:r._cylinder(node,.028,.028,.13,Vector3(x,.065,z),dark,8).name="BoathouseMooringBollard"
+		for z:float in [.45,1.55]:
+			r._cylinder(node,.028,.020,.112,Vector3(x,.056,z),dark,8).name="BoathouseMooringBollard"
+			r._cylinder(node,.028,.028,.022,Vector3(x,.119,z),wood,8).name="MooringBollardHead"
 	for z:float in [.1,1.90]:
 		r._box(node,Vector3(1.75,.10,.10),Vector3(0,1.56,z),wood).name="BoathouseCanopyTie"
 		for x:float in [-1.,1.]:Parts.beam(r,node,Vector3(x*1.06,1.64,z),Vector3(0,Plan.Roof.ridge(house),z),.075,dark)
@@ -52,6 +54,16 @@ static func build(r,root:Node3D,house:Dictionary)->void:
 	for key:String in ["house_id","cell_id","cell"]:roof_body.set_meta(key,body.get_meta(key))
 	roof_body.set_meta("roof_surface",true);roof_body.set_meta("boat_dock",true)
 	var shape:=ConcavePolygonShape3D.new();shape.backface_collision=true;shape.set_faces(roof.mesh.get_faces());var collision:=CollisionShape3D.new();collision.shape=shape;roof_body.add_child(collision)
+	var iron:=Wall.component(r,Color("59605b"),Wall.Kind.METAL)
+	for x: float in [-.80,.80]:
+		for y: float in [.225,1.18]:
+			r._cylinder(node,.074,.074,.044,Vector3(x,y,1.90),iron,10).name="BoathousePileCollar"
+		var peg: MeshInstance3D=r._box(node,Vector3(.055,.061,.045),Vector3(x,.246,1.965),iron)
+		peg.name="BoathouseRingMount"
+		var ring:=TorusMesh.new();ring.inner_radius=.034;ring.outer_radius=.049;ring.rings=8;ring.ring_segments=5
+		var eye:=MeshInstance3D.new();eye.name="BoathouseIronMooringRing"
+		eye.mesh=ring;eye.material_override=iron;node.add_child(eye)
+		eye.position=Vector3(x,.204,1.989);eye.rotation.x=PI*.5
 static func _skiff(r,node:Node3D,wood:Material,dark:Material)->void:
 	var hull:=Wall.source(wood.albedo_color,null,"component",Wall.Kind.TIMBER);hull.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var rim:=PackedVector2Array([Vector2(0,-.82),Vector2(.21,-.57),Vector2(.30,.20),Vector2(.22,.62),Vector2(0,.84),Vector2(-.22,.62),Vector2(-.30,.20),Vector2(-.21,-.57)])

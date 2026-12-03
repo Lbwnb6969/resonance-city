@@ -13,9 +13,11 @@ static func select(city,id:String,key:String)->Dictionary:
 	var house:Dictionary=city.houses[index]
 	if key not in ["",KIND] or house.has("signature") or not city.can_assign_role("bakery"):return city._fail("请选择一栋普通房屋安排食坊")
 	if house.role=="bakery" and house.get("food_kind","")==key:return {"ok":true,"no_op":true}
-	var before:Dictionary=city.snapshot();city.return_craft(id);house.role="bakery"
-	if key.is_empty():house.erase("food_kind")
-	else:house.food_kind=key
+	var before:Dictionary=city.CommandHistory.capture_before(city);city.return_craft(id)
+	var updated:Dictionary=city.houses[index].duplicate(true);updated.role="bakery"
+	if key.is_empty():updated.erase("food_kind")
+	else:updated.food_kind=key
+	city.houses[index]=updated
 	city._prune_missing_journeys();city._commit(before,"安排炭火烤肉坊" if not key.is_empty() else "安排面包坊")
 	return {"ok":true,"house_id":id,"message":"炭火烤肉坊已安排" if not key.is_empty() else "面包坊已安排"}
 static func status(city,id:String)->Dictionary:

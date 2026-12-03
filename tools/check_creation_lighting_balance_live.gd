@@ -1,6 +1,6 @@
 extends "res://tools/check_creation_lighting_comparison_live.gd"
 ## Same town, colors and cameras; compare practical light balance and night fill.
-const Candidate=preload("res://tests/fixtures/published_baselines/lighting_balance_20261105/light_candidate.gd")
+const Candidate=preload("res://验证记录/PlayTest/lighting_balance_20261105/light_candidate.gd")
 const Wall=preload("res://scripts/visual/city_creation_wall_material.gd")
 const Batch=preload("res://scripts/visual/city_creation_mesh_batcher.gd")
 func effective_strength(material:ShaderMaterial)->Variant:
@@ -64,6 +64,6 @@ func run()->void:
 		root.msaa_3d=msaa;demo._set_light_phase(0)
 	check(var_to_bytes(demo.state.snapshot())==author,"all material/light comparisons preserve authored records")
 	check(personal==FileAccess.get_file_as_bytes(State.DEFAULT_PATH),"personal save unchanged")
-	var report:={"ok":failures.is_empty(),"checks":checks,"failures":failures,"renderer":RenderingServer.get_current_rendering_method(),"views":rows,"seconds":(Time.get_ticks_msec()-started)/1000.,"source_sha256":{"tool":FileAccess.get_sha256("res://tools/check_creation_lighting_balance_live.gd"),"candidate":FileAccess.get_sha256("res://tests/fixtures/published_baselines/lighting_balance_20261105/light_candidate.gd"),"environment":FileAccess.get_sha256("res://scripts/visual/city_creation_environment.gd"),"window_shader":FileAccess.get_sha256("res://scripts/visual/shaders/creation_window_bounce.gdshaderinc"),"project":FileAccess.get_sha256("res://project.godot")},"persistence":demo.persistence,"collection_directory":demo.collection_directory,"scope":"Diagnostic board only in samples views; frozen foliage/grass screenshots, other shader TIME remains live; movement benchmark includes camera and wind; technical checks do not accept visual quality"}
+	var report:={"ok":failures.is_empty(),"checks":checks,"failures":failures,"renderer":RenderingServer.get_current_rendering_method(),"views":rows,"seconds":(Time.get_ticks_msec()-started)/1000.,"source_sha256":{"tool":FileAccess.get_sha256("res://tools/check_creation_lighting_balance_live.gd"),"candidate":FileAccess.get_sha256("res://验证记录/PlayTest/lighting_balance_20261105/light_candidate.gd"),"environment":FileAccess.get_sha256("res://scripts/visual/city_creation_environment.gd"),"window_shader":FileAccess.get_sha256("res://scripts/visual/shaders/creation_window_bounce.gdshaderinc"),"project":FileAccess.get_sha256("res://project.godot")},"persistence":demo.persistence,"collection_directory":demo.collection_directory,"scope":"Diagnostic board only in samples views; frozen foliage/grass screenshots, other shader TIME remains live; movement benchmark includes camera and wind; technical checks do not accept visual quality"}
 	report.control_replay=replay
 	FileAccess.open(OUT+"/report.json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t",true,true));print("LIGHT_BALANCE ",JSON.stringify({"ok":report.ok,"checks":checks,"seconds":report.seconds}));demo.queue_free();await process_frame;quit(0 if report.ok else 1)

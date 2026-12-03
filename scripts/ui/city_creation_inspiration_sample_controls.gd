@@ -21,4 +21,4 @@ static func install(letters)->void:
 		var prefs:Dictionary=demo.state.creative_settings.presentation.duplicate();prefs.automatic_decoration=not prefs.automatic_decoration
 		var changed:Dictionary=demo.state.CreationPolicy.set_preferences(demo.state,{"presentation":prefs})
 		if changed.ok:demo._after_edit(changed,"history",false)
-		demo._message("自动装饰已显示" if prefs.automatic_decoration else "自动装饰已收起，手札音乐与权益保留"))
+		demo._message("自动装饰已显示" if prefs.automatic_decoration else "自动装饰已收起，手札与音乐照常保留"))

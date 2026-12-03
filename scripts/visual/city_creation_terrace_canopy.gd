@@ -5,6 +5,13 @@ const FLOOR:=1.7
 const FOOTPRINT:=Rect2(-.78,-.72,1.02,1.44)
 
 static func choose(houses: Array,house: Dictionary) -> Dictionary:
+	var has_upper_terrace := false
+	for cell: Dictionary in house.cells:
+		if int(cell.level) > 0 and str(cell.kind) == "terrace":
+			has_upper_terrace = true
+			break
+	if not has_upper_terrace:
+		return {}
 	var cells: Array=house.cells.duplicate()
 	cells.sort_custom(func(a,b):return str(a.id).naturalnocasecmp_to(str(b.id))<0)
 	for cell: Dictionary in cells:
@@ -14,9 +21,12 @@ static func choose(houses: Array,house: Dictionary) -> Dictionary:
 		var terrace_y:=float(house.get("base_y",0.0))+int(cell.level)*FLOOR
 		var covered:=false
 		for other: Dictionary in houses:
+			var ox := float(other.origin[0])
+			var oz := float(other.origin[1])
+			if absf(ox - center.x) > 12.0 or absf(oz - center.y) > 12.0: continue
 			for above: Dictionary in other.cells:
 				if float(other.get("base_y",0.0))+int(above.level)*FLOOR<=terrace_y+.002: continue
-				var at:=Vector2(float(other.origin[0])+int(above.x)*UNIT,float(other.origin[1])+int(above.z)*UNIT)
+				var at:=Vector2(ox+int(above.x)*UNIT,oz+int(above.z)*UNIT)
 				# Include the existing roof overhang, including misaligned hosts.
 				if Rect2(at-Vector2.ONE*1.02,Vector2.ONE*2.04).intersects(bounds): covered=true;break
 			if covered: break

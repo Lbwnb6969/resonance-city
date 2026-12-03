@@ -11,12 +11,15 @@ static func quantile(rows:Array,percent:float)->float:
 	return float(rows[-1].y) if not rows.is_empty() else 0.
 static func contour(records:Dictionary,weights:Dictionary)->Dictionary:
 	var rows:Array=[];var ids:Array=[]
+	var budget:=0.
 	for id:String in weights:
-		if float(weights[id])<=0.:continue
-		rows.append({"y":records[id].base_y,"weight":weights[id]});ids.append(id)
+		var weight:=float(weights[id])
+		if weight<=0.:continue
+		budget+=weight
+		rows.append({"y":records[id].base_y,"weight":weight});ids.append(id)
 	rows.sort_custom(func(a,b):return a.y<b.y)
-	var span:=quantile(rows,.9)-quantile(rows,.1);ids.sort()
-	return {"value":clampf((span-.8)/2.4,0.,1.),"span_m":span,"source_ids":ids}
+	var span:=quantile(rows,budget*.9)-quantile(rows,budget*.1);ids.sort()
+	return {"value":clampf((span-.8)/2.4,0.,1.)*minf(1.,budget),"span_m":span,"source_ids":ids}
 static func activity(music:Node,weights:Dictionary)->Dictionary:
 	var result:={"value":0.,"source_ids":[],"contributions":[]};var demo:=music.get_parent()
 	var life:Node=demo.get("life")

@@ -17,4 +17,4 @@ static func startup(owner:Node3D)->void:
 	if not result.ok:owner.save_blocked=true
 static func notify(owner:Node3D)->void:
 	var result:Dictionary=owner.get_meta("new_city_opening",{})
-	if not result.is_empty() and not result.ok:owner._message("新经营账期未建立："+str(result.message))
+	if not result.is_empty() and not result.ok:owner._message("轻经营模式未能开启："+str(result.message))

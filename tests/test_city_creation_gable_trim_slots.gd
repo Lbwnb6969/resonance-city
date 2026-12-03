@@ -37,12 +37,18 @@ func verify_geometry(house:Node3D,city:RefCounted)->void:
 	check(city.house_entrances("h1").all(func(e):return e.has("cell_id")),"roof trim retains real frontage cell identities")
 func trim_history(out:String)->void:
 	var city:RefCounted=fixture();city.set_house_architecture_variant("h1","stone_pediment");city.set_house_dormer("h1","shed_light");city.set_house_chimney("h1","copper_cowl");var old:Dictionary=city.snapshot();var path:=out+"/work.json";check(city.save_city(path).ok,"original schema28 three-slot author work saves before trim adoption");var raw:=FileAccess.get_file_as_bytes(path)
-	check(city.set_house_architecture_variant("h1","timber_verge","gable_trim").ok and city.snapshot().schema==29 and Choice.valid(city.houses[0].architecture_variant),"explicit trim upgrades to schema29 and valid four-slot format")
+	var historic := old.duplicate(true)
+	historic.erase("terrain_policy")
+	historic.schema = Choice.CHIMNEY_SCHEMA
+	var historical_city := Fixture.State.new()
+	check(historical_city.restore(historic).ok and historical_city.snapshot()==historic,"historical pre-slot schema restores and roundtrips exactly")
+	check(historical_city.set_house_architecture_variant("h1","timber_verge","gable_trim").ok and historical_city.snapshot().schema==Choice.TRIM_SCHEMA,"historical source still advances to the slot minimum")
+	check(city.set_house_architecture_variant("h1","timber_verge","gable_trim").ok and city.snapshot().schema==maxi(int(old.schema),Choice.TRIM_SCHEMA) and Choice.valid(city.houses[0].architecture_variant),"trim uses the required slot schema or retains the existing newer schema")
 	var saved:Dictionary=city.snapshot();var seed_value:int=Choice.record(city.houses[0],"gable_trim").seed;var reader:=Fixture.State.new()
 	check(city.save_city(path).ok and reader.load_city(path).ok and reader.snapshot()==saved and FileAccess.get_file_as_bytes(out+"/废弃/城市存档/work.json.previous")==raw,"actual schema29 atomic previous-file backup and disk cold read preserve exact authorship")
 	var revision:int=city.revision;check(city.set_house_architecture_variant("h1","timber_verge","gable_trim").no_op and city.revision==revision,"repeated trim selection has no state or history write")
 	check(city.set_house_architecture_variant("h1","stone_dentils","gable_trim").ok and Choice.record(city.houses[0],"gable_trim").seed==seed_value and city.undo().ok and city.houses==saved.houses and city.redo().ok,"trim choices share their independent seed and exact UndoRedo history")
-	check(city.restore(saved).ok and city.set_house_architecture_variant("h1","","gable_trim").ok and city.houses==old.houses and city.snapshot().schema==28,"original trim returns exact old schema28 three-slot author record")
+	check(city.restore(saved).ok and city.set_house_architecture_variant("h1","","gable_trim").ok and city.houses==old.houses and city.snapshot().schema==old.schema,"clearing trim retains the original schema and earlier slot authorship")
 	check(city.restore(saved).ok and city.set_house_architecture_variant("h1","").ok and city.set_house_dormer("h1","").ok and city.set_house_chimney("h1","").ok and Choice.trim(city.houses[0])=="timber_verge","clearing each old slot independently retains the fourth slot")
 	check(city.set_house_architecture_variant("h1","","gable_trim").ok and not city.houses[0].has("architecture_variant"),"clearing the last slot restores original absent-field representation")
 	check(city.restore(saved).ok and city.set_house_architecture("h1","rotunda").ok,"unsupported mother retains dormant trim intent");var made:=build(city);check(not made.house.has_meta("gable_trim") and Choice.trim(city.houses[0])=="timber_verge","unsupported mother publishes no incompatible raised trim");made.house.free();made.r.free()
@@ -51,7 +57,7 @@ func trim_history(out:String)->void:
 	city.houses[-1].architecture_variant.slots.gable_trim.id="stone_dentils";check(Choice.trim(city.houses[0])=="timber_verge","sampled fourth-slot record is a deep independent copy")
 	var empty:Dictionary=reader.snapshot()
 	for schema:int in [24,25,26,27,28]:
-		var bad:Dictionary=saved.duplicate(true);bad.schema=schema;check(not reader.restore(bad).ok and reader.snapshot()==empty,"old schema rejects fourth slot atomically")
+		var bad:Dictionary=saved.duplicate(true);bad.schema=schema;bad.erase("terrain_policy");check(not reader.restore(bad).ok and reader.snapshot()==empty,"old schema rejects fourth slot atomically")
 	for change:Callable in [func(d):d.version=true,func(d):d.version=2,func(d):d.seed=true,func(d):d.seed=-1,func(d):d.seed=.5,func(d):d.seed=2147483648,func(d):d.prototype="wrong",func(d):d.id="missing",func(d):d.extra=0]:
 		var bad:Dictionary=saved.duplicate(true);change.call(bad.houses[0].architecture_variant.slots.gable_trim);check(not reader.restore(bad).ok and reader.snapshot()==empty,"malformed or future trim record rejects without altering current city")
 	check(not city.set_house_architecture_variant("h1","timber_verge","unknown").ok and not city.set_house_architecture_variant("missing","timber_verge","gable_trim").ok,"unknown slot and missing house reject through existing API")

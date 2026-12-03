@@ -2,7 +2,7 @@ extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Heights=preload("res://scripts/visual/city_creation_road_surface_heights.gd")
-const Old=preload("res://tests/fixtures/published_baselines/road_geometry_queries_20261106/reference/road_surface_heights.gd")
+const Old=preload("res://验证记录/PlayTest/road_geometry_queries_20261106/reference/road_surface_heights.gd")
 func _initialize()->void:run.call_deferred()
 func run()->void:
 	var out:=""

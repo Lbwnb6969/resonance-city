@@ -11,12 +11,20 @@ const FLOOR := 1.7
 const RoundTower = preload("res://scripts/world/city_creation_round_tower_plan.gd")
 
 static func derive(houses: Array, roads: Array = []) -> Dictionary:
+	var result: Dictionary = {}
+	var high_houses: Array[Dictionary] = []
+	for house: Dictionary in houses:
+		result[str(house.id)] = []
+		for cell: Dictionary in house.cells:
+			if int(cell.level) >= 2 and str(cell.kind) == "room":
+				high_houses.append(house)
+				break
+	if high_houses.is_empty():
+		return result
 	var bins: Dictionary = {}
 	var supports: Dictionary = {}
-	var result: Dictionary = {}
 	for house: Dictionary in houses:
 		var occupied: Dictionary = {}
-		result[str(house.id)] = []
 		for cell: Dictionary in house.cells:
 			occupied[Vector3i(int(cell.x),int(cell.level),int(cell.z))] = cell
 			var at := Frame.center(house,cell)
@@ -24,7 +32,7 @@ static func derive(houses: Array, roads: Array = []) -> Dictionary:
 			if not bins.has(key): bins[key] = []
 			bins[key].append({"house_id":str(house.id),"cell_id":str(cell.id),"at":at,"bottom":float(house.get("base_y",0.0))+int(cell.level)*FLOOR})
 		supports[str(house.id)] = occupied
-	for house: Dictionary in houses:
+	for house: Dictionary in high_houses:
 		# A sealed lookout has no visible bell. Ineligible styled houses keep
 		# the ordinary architecture's existing three-storey bell rule.
 		if not RoundTower.for_house(house,houses,roads).is_empty() or preload("res://scripts/world/city_creation_stepped_guildhouse.gd").authored(house) or preload("res://scripts/world/city_creation_corner_loggia.gd").authored(house): continue

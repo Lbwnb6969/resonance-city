@@ -60,7 +60,10 @@ func run()->void:
 		demo.focus=Vector3(-24,.7,-20);demo.zoom=15.;demo.pitch=.85;demo.yaw=.2;demo._update_camera();await settle()
 		await choose("RoadStyle",5);await choose("RoadSize",0);await choose("RoadDecoration",1);await key(KEY_2)
 		var path:=path_at(yaw);var before:Dictionary=demo.state.snapshot()
-		await click_world(path[0]);await motion(path[-1]);check(road_tool.valid.ok and is_equal_approx(float(road_tool.valid.width),1.75),"native brick/original width previews real 1.75m street")
+		await click_world(path[0]);await motion(path[-1])
+		# Pointer input precedes the throttled preview update by up to a few frames.
+		var ready := await wait_for(func(): return road_tool.valid.get("ok",false) and is_equal_approx(float(road_tool.valid.width),1.75))
+		check(ready,"native brick/original width previews real 1.75m street")
 		check(demo.state.snapshot()==before,"native wide preview keeps rooms/IDs/history")
 		await capture("preview_"+str(yaw));var shown:Array=demo.road_preview.duplicate();await click_world(path[-1]);await settle();quiet()
 		check(demo.state.roads.size()==1 and exact(shown) and demo.state.house_passages("h1").size()==2,"native click publishes two structural openings with exact street")

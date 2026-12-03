@@ -33,9 +33,11 @@ static func build(renderer,wall: Node3D,body: StaticBody3D,palette: Array,pointe
 		upper.append_array(Architecture._extrude(PackedVector2Array([a,b,Vector2(b.x,HEIGHT),Vector2(a.x,HEIGHT)]),DEPTH))
 	var spandrel: MeshInstance3D = renderer._triangles(wall,upper,base_color)
 	spandrel.name="ArcadeSpandrel"
+	spandrel.material_override=stone
 	pieces.append(spandrel)
 	# Discrete stone voussoirs clarify the arch curve. All lie outside the
 	# same conservative .64m clear opening and join its actual collision.
+	var courses: Array[Array] = [[],[],[]]
 	for index in range(SEGMENTS):
 		var t0 := (float(index)+0.035)/float(SEGMENTS)
 		var t1 := (float(index+1)-0.035)/float(SEGMENTS)
@@ -43,17 +45,31 @@ static func build(renderer,wall: Node3D,body: StaticBody3D,palette: Array,pointe
 		var b := _arch(t1,HALF_OPENING,RISE,pointed)
 		var c := _arch(t1,HALF_OPENING+0.075,RISE+0.075,pointed)
 		var d := _arch(t0,HALF_OPENING+0.075,RISE+0.075,pointed)
-		var faces := Architecture._extrude(PackedVector2Array([a,b,c,d]),DEPTH+0.035)
-		var block: MeshInstance3D = renderer._triangles(wall,faces,trim_color.darkened(float(index%3)*0.025))
-		block.name="ArcadeVoussoir_%02d" % index
+		courses[index%3].append_array(Architecture._extrude(PackedVector2Array([a,b,c,d]),DEPTH+0.035))
+	for tone in range(courses.size()):
+		var block_color := trim_color.darkened(tone*.025)
+		var block: MeshInstance3D = renderer._triangles(wall,courses[tone],block_color)
+		block.material_override=Wall.component(renderer,block_color,Wall.Kind.STONE)
+		block.name="ArcadeVoussoirBatch_%d" % tone
 		pieces.append(block)
+	# The crown keys into the surrounding masonry above the arch opening.
+	var key_cut:=PackedVector2Array([Vector2(-.054,1.386),Vector2(.054,1.386),Vector2(.080,1.496),Vector2(-.080,1.496)])
+	var keystone:MeshInstance3D=renderer._triangles(wall,Architecture._extrude(key_cut,DEPTH+.075),trim_color.lightened(.12))
+	keystone.name="ArcadeKeystone"
+	keystone.material_override=Wall.component(renderer,trim_color.lightened(.12),Wall.Kind.STONE)
+	pieces.append(keystone)
 	for side: float in [-1.0,1.0]:
 		var x := side*0.775
 		var shaft: MeshInstance3D = renderer._cylinder(wall,0.075,0.067,0.57,Vector3(x,0.445,0),stone,12)
 		shaft.name="ArcadeColumn"
 		pieces.append(shaft)
-		pieces.append(renderer._box(wall,Vector3(0.22,0.085,0.20),Vector3(x,0.0425,0),trim))
+		var footing:MeshInstance3D=renderer._box(wall,Vector3(0.22,0.085,0.20),Vector3(x,0.0425,0),trim)
+		footing.name="ArcadeColumnFoot"
+		pieces.append(footing)
 		pieces.append(renderer._box(wall,Vector3(0.17,0.085,0.17),Vector3(x,0.1275,0),stone))
+		var shoe:MeshInstance3D=renderer._cylinder(wall,.079,.095,.031,Vector3(x,.169,0),trim,8)
+		shoe.name="ArcadeColumnShoe"
+		pieces.append(shoe)
 		pieces.append(renderer._cylinder(wall,0.087,0.087,0.055,Vector3(x,0.748,0),trim,12))
 		pieces.append(renderer._box(wall,Vector3(0.225,0.070,0.20),Vector3(x,0.792,0),trim))
 	var cornice: MeshInstance3D = renderer._box(wall,Vector3(1.8,0.10,0.205),Vector3(0,HEIGHT-0.055,0),trim)

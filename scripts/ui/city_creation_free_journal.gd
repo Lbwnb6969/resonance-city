@@ -17,9 +17,12 @@ static func refresh(widget:RefCounted)->bool:
 	if not free:return false
 	var memories:Array=[]
 	for id:String in widget.demo.state.growth_memories:memories.append(str(Growth.FINISHES[id].name))
-	summary.text="从房屋、道路、水或树任意开始，按自己的想法营造。\n空间与合奏可在总谱 · L查看；已有来信在上方手动继续。\n"+("已保留的经典纪念："+"、".join(memories) if not memories.is_empty() else "经典纪念随原作品保留。")
+	summary.text="从房屋、道路、水岸或林木任意落笔，让河湾自然生长。\n按 L 打开城市总谱，查看街区空间与河湾伴奏。"
+	if not memories.is_empty():
+		summary.text+="\n已收录的河湾纪念："+"、".join(memories)
 	var progression:Node=widget.demo.get_meta("progression_page");progression.refresh()
 	widget.cards.move_child(progression,0);widget.cards.move_child(widget.demo.get_meta("historical_tasks"),1);widget.cards.move_child(summary,2)
-	widget.era_label.text="自由营造 · 当期经营与历史权益"
-	widget.button.tooltip_text="自由营造与历史记录 · J";widget.next_label.hide();widget.next_button.hide()
+	widget.era_label.text=""
+	widget.era_label.hide()
+	widget.button.tooltip_text="河湾手记 · J";widget.next_label.hide();widget.next_button.hide()
 	return true

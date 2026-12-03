@@ -1,7 +1,7 @@
 extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Junctions=preload("res://scripts/world/city_creation_junctions.gd")
-const Before=preload("res://tests/fixtures/published_baselines/road_input_under_load_20261106/original_junctions.gd")
+const Before=preload("res://验证记录/PlayTest/road_input_under_load_20261106/original_junctions.gd")
 var checks:=0
 var failures:Array=[]
 func _initialize()->void:run.call_deferred()

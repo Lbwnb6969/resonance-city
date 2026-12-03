@@ -8,3 +8,7 @@ static func apply(root:Node3D,phase:int)->void:
 	for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
 		var lamp:=mesh.material_override as StandardMaterial3D
 		if lamp!=null and bool(lamp.get_meta("creation_phase_lamp",false)):apply_material(lamp,phase)
+		elif mesh.material_override == null and mesh.mesh != null:
+			for s in range(mesh.mesh.get_surface_count()):
+				var smat := mesh.mesh.surface_get_material(s) as StandardMaterial3D
+				if smat != null and bool(smat.get_meta("creation_phase_lamp", false)): apply_material(smat, phase)

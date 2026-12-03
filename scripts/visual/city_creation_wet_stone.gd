@@ -2,6 +2,7 @@ extends RefCounted
 ## Reuses the town's live water distance texture; no new mesh or field upload.
 const ShaderSource=preload("res://scripts/visual/shaders/creation_wet_stone.gdshader")
 const Bounds=preload("res://scripts/world/city_creation_bounds.gd")
+const ArtisanTextures=preload("res://scripts/visual/city_creation_artisan_textures.gd")
 static func material(renderer,tone:Color,texture:Texture2D=null,vertex_tint:bool=false)->ShaderMaterial:
 	var key:="wet_stone/"+str([tone,texture,vertex_tint])
 	if not renderer.materials.has(key):
@@ -20,4 +21,5 @@ static func bridge(renderer,mesh:MeshInstance3D)->void:
 	var arrays:Array=mesh.mesh.surface_get_arrays(0);var colors:=PackedColorArray()
 	colors.resize(arrays[Mesh.ARRAY_VERTEX].size());colors.fill(original.albedo_color);arrays[Mesh.ARRAY_COLOR]=colors
 	var colored:=ArrayMesh.new();colored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);mesh.mesh=colored
-	mesh.material_override=material(renderer,Color.WHITE,null,true)
+	var stone_tex:Texture2D=ArtisanTextures.get_texture("stone")
+	mesh.material_override=material(renderer,Color(1.16,1.14,1.10) if stone_tex!=null else Color.WHITE,stone_tex,true)

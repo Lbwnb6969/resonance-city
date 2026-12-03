@@ -17,7 +17,7 @@ func _process(_delta:float)->void:
 	if revision!=city.revision:
 		revision=city.revision
 		for id:String in salons:
-			if demo.town.resonance.rigs.has(id):demo.town.resonance.rigs[id].material.set_shader_parameter("salon_pulse",0.)
+			demo.town.resonance.set_salon_pulse(id, 0.)
 		salons=Families.salon_members(city)
 	for event:Dictionary in city.get_meta("family_delivery_events",[]):
 		var shop:=str(event.shop);var count:=int(event.count)
@@ -29,4 +29,4 @@ func _process(_delta:float)->void:
 	var clock:float=demo.music._playback_clock()
 	window_pulse=maxf(0.,1.-fposmod(clock,.75)/.4) if not demo.music.muted and not demo.town.living_music.metronomes.courts.is_empty() else 0.
 	for id:String in salons:
-		if demo.town.resonance.rigs.has(id):demo.town.resonance.rigs[id].material.set_shader_parameter("salon_pulse",window_pulse)
+		demo.town.resonance.set_salon_pulse(id, window_pulse)

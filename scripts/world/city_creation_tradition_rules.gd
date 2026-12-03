@@ -29,6 +29,16 @@ static func chime_wave(city:RefCounted,wave:Dictionary)->Dictionary:
 	return result
 static func bridge_walk(city:RefCounted,at:Vector3,travel:RefCounted)->float:
 	if not has(city,"lantern_bridge_echo"):return 1.
+	var p2 := Vector2(at.x,at.z)
+	if travel.get("_bins") is Dictionary and not travel._bins.is_empty():
+		var bin := Vector2i(floori(p2.x / 4.0), floori(p2.y / 4.0))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for sid: String in travel._bins.get(bin + Vector2i(dx, dz), []):
+					var site: Dictionary = travel.sites.get(sid, {})
+					if site.get("kind", "") == "bridge" and p2.distance_squared_to(site.at) < 4.0:
+						return 1.15
+		return 1.
 	for site:Dictionary in travel.sites.values():
-		if site.kind=="bridge" and Vector2(at.x,at.z).distance_to(site.at)<2.:return 1.15
+		if site.kind=="bridge" and p2.distance_squared_to(site.at)<4.:return 1.15
 	return 1.

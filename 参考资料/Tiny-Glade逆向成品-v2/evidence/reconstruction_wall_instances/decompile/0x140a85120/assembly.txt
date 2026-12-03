@@ -1,0 +1,16 @@
+0000000140a85120  4889c8                   mov      rax, rcx
+0000000140a85123  0f1002                   movups   xmm0, xmmword ptr [rdx]
+0000000140a85126  0f104a0c                 movups   xmm1, xmmword ptr [rdx + 0xc]
+0000000140a8512a  0f1101                   movups   xmmword ptr [rcx], xmm0
+0000000140a8512d  0f11490c                 movups   xmmword ptr [rcx + 0xc], xmm1
+0000000140a85131  b90c000000               mov      ecx, 0xc
+0000000140a85136  833801                   cmp      dword ptr [rax], 1
+0000000140a85139  7517                     jne      0x140a85152
+0000000140a8513b  f30f58d2                 addss    xmm2, xmm2
+0000000140a8513f  f30f104014               movss    xmm0, dword ptr [rax + 0x14]
+0000000140a85144  f30f58c2                 addss    xmm0, xmm2
+0000000140a85148  f30f114014               movss    dword ptr [rax + 0x14], xmm0
+0000000140a8514d  b918000000               mov      ecx, 0x18
+0000000140a85152  f30f581408               addss    xmm2, dword ptr [rax + rcx]
+0000000140a85157  f30f111408               movss    dword ptr [rax + rcx], xmm2
+0000000140a8515c  c3                       ret      

@@ -56,6 +56,7 @@ static func plan(city:RefCounted,id:String,low:float,high:float)->Dictionary:
 		if not valid.ok:return city._fail("剩余道路无法接岸或穿堂："+str(valid.message))
 		part.bridge=valid.bridge
 	after.next_road_id=next;after.high_watermark.road=maxi(int(after.high_watermark.road),next-1)
+	if city.automatic_neighborhoods:_refresh_neighborhoods(city,after)
 	var candidate:RefCounted=city.get_script().new();var restored:Dictionary=candidate.restore(after)
 	if not restored.ok:return restored
 	# A retained roundabout must still have an actual second road at its centre.
@@ -83,6 +84,19 @@ static func plan(city:RefCounted,id:String,low:float,high:float)->Dictionary:
 				overlaps.append(row.id);break
 	if not overlaps.is_empty():message+="\n与其他道路重叠的路面按候选画面保留"
 	return {"ok":true,"message":message,"owner":city.get_instance_id(),"revision":city.revision,"signature":signature(city),"rules":RULES,"road_id":id,"low":low,"high":high,"removed":Geometry.slice(original,low,high),"width":original.width,"candidate":candidate,"roads":candidate.roads.duplicate(true),"next":next,"removed_roundabouts":removed_markers,"kept_ids":kept_ids,"access":access}
+
+static func _refresh_neighborhoods(city:RefCounted,after:Dictionary)->void:
+	var draft:=Fork.fork(city)
+	draft.roads.assign(after.roads)
+	draft.automatic_neighborhoods=true
+	draft._next_district_id=int(after.next_district_id)
+	draft.musical_links.assign(after.get("musical_links",[]))
+	draft.AutoNeighborhoods.refresh(draft)
+	after.districts=draft.districts
+	if after.has("musical_links"):after.musical_links=draft.musical_links
+	after.next_district_id=draft._next_district_id
+	after.high_watermark.district=draft._high_watermark.district
+
 static func commit(city:RefCounted,reviewed:Dictionary)->Dictionary:
 	if reviewed.get("rules",0)!=RULES or reviewed.get("owner",0)!=city.get_instance_id() or reviewed.get("revision",-1)!=city.revision or reviewed.get("signature",0)!=signature(city):return city._fail("城市已变化，请重新选择裁路范围")
 	var fresh:=plan(city,reviewed.road_id,reviewed.low,reviewed.high)

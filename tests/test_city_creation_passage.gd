@@ -2,6 +2,7 @@ extends SceneTree
 const State := preload("res://scripts/world/city_creation_state.gd")
 const Life := preload("res://scripts/world/city_creation_life.gd")
 const Passage := preload("res://scripts/world/city_creation_passage.gd")
+const Frontages := preload("res://scripts/visual/city_creation_prepared_frontages.gd")
 var checks := 0
 var failures: Array[String]=[]
 
@@ -52,6 +53,14 @@ func _run() -> void:
 	_check(city.house_passages("h1")[0].half_width<1.0,"queries cannot mutate cached truth")
 	var restored := State.new()
 	_check(restored.restore(JSON.parse_string(JSON.stringify(city.snapshot()))).ok and restored.house_passages("h1")==city.house_passages("h1"),"JSON restores exact derived passages without schema flags")
+	Frontages.prepare(restored)
+	var worker := State.new()
+	worker.houses.assign(restored.houses)
+	worker.roads.assign(restored.roads)
+	worker.districts.assign(restored.districts)
+	worker.creative_settings = restored.creative_settings.duplicate(true)
+	Frontages.prepare(worker, Frontages.capture(restored))
+	_check(worker.house_passages("h1")==city.house_passages("h1"),"reusing entrances on a fresh worker retains the real walk-through arch")
 	_check(city.remove_road(str(result.road_id)).ok and city.house_passages("h1").is_empty(),"deleting road fills derived arch")
 	_check(city.undo().ok and city.house_passages("h1").size()==1,"undo restores same passage")
 	_check(city.redo().ok and city.house_passages("h1").is_empty(),"redo fills passage")
@@ -93,10 +102,27 @@ func _run() -> void:
 	_check(life._attachment_crosses_wall(Vector2(-14,-3),Vector2(-14,-1)),"route cannot attach through perpendicular solid wall")
 	var entered := false
 	var saved_inside := false
+	var checked_side_door := false
 	for tick in range(3000):
 		life._process(0.1)
 		for resident: Dictionary in life.residents:
 			var at: Vector3=resident.node.position
+			if resident.dwell_id == "h2" and not checked_side_door:
+				var door: String = life._network.door_at("h2", at)
+				_check(not door.is_empty() and door != life.connected_houses.h2,"resident shops at the nearer secondary bakery door")
+				var snapshot: Dictionary = city.snapshot()
+				snapshot.journey_checkpoint = life.checkpoint()
+				var loaded := State.new()
+				_check(loaded.restore(JSON.parse_string(JSON.stringify(snapshot))).ok,"secondary-door dwell checkpoint restores")
+				var resumed := Life.new()
+				root.add_child(resumed)
+				resumed.set_process(false)
+				resumed.setup(loaded)
+				var visitor: Dictionary = resumed.residents[0]
+				_check(visitor.dwell_id == "h2" and visitor.wait == resident.wait and visitor.node.position.is_equal_approx(at),
+					"reload keeps the same secondary door and remaining bakery wait")
+				resumed.free()
+				checked_side_door = true
 			if absf(at.x+10)<0.7 and absf(at.z+2)<0.2:
 				entered=true
 				if not saved_inside:
@@ -126,6 +152,7 @@ func _run() -> void:
 					saved_inside=true
 		if entered and int(city.life_progress.purchases)>0: break
 	_check(entered and saved_inside,"resident genuinely walks through building interior")
+	_check(checked_side_door,"secondary-door dwell was exercised")
 	_check(int(city.life_progress.purchases)>0 and int(city.bakery_supply.h2.served)>0,"finite bakery production and purchase work through arches")
 	# Existing isolated right-bank household must walk around its wall to its new arch.
 	var real := State.new()

@@ -11,14 +11,14 @@ static func install(owner:Node3D,parent:Control)->void:
 	var page=load("res://scripts/ui/city_creation_growth_rights_page.gd").new();page.demo=owner;parent.add_child(page);owner.set_meta("growth_rights_page",page)
 func _ready()->void:
 	name="GrowthRightsPage"
-	read=demo._button("查看已得手札与历史权益",open_rights);read.name="ReadGrowthRights";add_child(read)
+	read=demo._button("查看已得手札与成长纪念",open_rights);read.name="ReadGrowthRights";add_child(read)
 	detail=demo._label("",12);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.hide();add_child(detail)
 func open_rights()->void:
 	if demo.edit_pending() or demo.gallery.busy:return
 	last_report=Rights.report(demo.state)
 	context=key()
 	var lines:=PackedStringArray(["已有记录 · 等级%d · 营造点%d"%[last_report.level,last_report.xp],"待选手札%d · 旧城传承邀约%d"%[last_report.credits,last_report.legacy_invitations.size()],"待选内容可在手札 · F1中翻开。"])
-	if demo.state.harmony_journey.has("growth_cutoff"):lines[0]="历史余量 · 等级%d · 营造点%d · 小数%.6f\n本栏保留旧账与待领权益；新经营成长另在当期账页累计。"%[last_report.level,last_report.xp,last_report.xp_remainder]
+	if demo.state.harmony_journey.has("growth_cutoff"):lines[0]="旧城纪念 · 等级%d · 营造点%d\n原有的手札与纪念都安心保留在此，自由创作后的轻经营进度另在手记中累计。"%[last_report.level,last_report.xp]
 	if not last_report.pending.is_empty():
 		var titles:Array=[]
 		for id:String in last_report.pending:titles.append(str(Journey.cards()[id].name))
@@ -34,8 +34,8 @@ func open_rights()->void:
 	for row:Dictionary in last_report.chords:
 		if row.active or row.recorded:lines.append(row.name+" · "+("当前成立" if row.active else "当前未成立")+(" · 已有记录" if row.recorded else ""))
 	if not last_report.chords.any(func(row):return row.active or row.recorded):lines.append("本城暂无成立或收录的建筑和弦。")
-	if last_report.inspiration_multiplier>1.:lines.append("百工正式营造点收益 +35% · 当前来源成立"+("；旧账截止保持，新账启用时用于真实新增事件。" if demo.state.harmony_journey.has("growth_cutoff") else ""))
-	lines.append("查看不会领取奖励；历史收录不会替代当前空间条件。")
+	if last_report.inspiration_multiplier>1.:lines.append("百工营造点收益 +35% · 当前街坊工坊生效中")
+	lines.append("这里仅用于翻阅已珍藏的手札与纪念，不会改动当前城市。")
 	detail.text="\n".join(lines);detail.show()
 func key()->Array:
 	var journey:Dictionary=demo.state.harmony_journey

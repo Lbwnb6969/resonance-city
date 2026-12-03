@@ -3,6 +3,7 @@ extends RefCounted
 const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
 const Street=preload("res://scripts/world/city_creation_street_wonder_plan.gd")
 const Terrain=preload("res://scripts/world/city_creation_terrain.gd")
+const SpatialChunks=preload("res://scripts/world/city_creation_spatial_chunks.gd")
 const RADIUS:=.30
 const INSET:=.44
 const Festival=preload("res://scripts/world/city_creation_festival_scenery.gd")
@@ -51,8 +52,7 @@ static func derive(city:RefCounted)->Array[Dictionary]:
 		candidates.sort_custom(func(a,b):return str(a.water_id)<str(b.water_id) if is_equal_approx(a.distance,b.distance) else a.distance<b.distance)
 		for row:Dictionary in candidates:
 			if row.distance>5.2+INSET:continue
-			if obstacles.is_empty():obstacles=_obstacles(city)
-			if not clear(city,row.at,rows,piers,obstacles):continue
+			if not clear(city,row.at,rows,piers):continue
 			rows.append(row);break
 	return rows
 static func _obstacles(city:RefCounted)->Array:
@@ -66,13 +66,13 @@ static func clear(city:RefCounted,at:Vector2,accepted:Array=[],piers:Array=[],ob
 	if not city.WORLD_RECT.grow(-RADIUS).has_point(at) or city.water_clearance(at)>-INSET+.001:return false
 	for offset:Vector2 in [Vector2.ZERO,Vector2(RADIUS,0),Vector2(-RADIUS,0),Vector2(0,RADIUS),Vector2(0,-RADIUS)]:
 		if city.ground_height(at+offset)>Terrain.WATER_LEVEL+.005:return false
-	if obstacles.is_empty():obstacles=_obstacles(city)
-	for house:Dictionary in obstacles:
-		for footprint:Variant in house.cells:
-			if Frame.distance(footprint,at)<RADIUS+.1:return false
-		for door:Dictionary in house.doors:
+	var qrect := Rect2(at, Vector2.ZERO).grow(RADIUS + 2.0)
+	for house:Dictionary in SpatialChunks.query_houses(city, qrect):
+		for cell:Dictionary in house.cells:
+			if Frame.distance(Frame.footprint(house, cell), at) < RADIUS + .1: return false
+		for door:Dictionary in city.house_entrances(str(house.id)):
 			if at.distance_to(Geometry2D.get_closest_point_to_segment(at,door.wall_at,door.at))<RADIUS+.4:return false
-	for road:Dictionary in city.roads:
+	for road:Dictionary in SpatialChunks.query_roads(city, qrect):
 		if city._water_stroke_distance(at,road.points)<float(road.width)*.5+RADIUS+.15:return false
 	for pier:Dictionary in piers:
 		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,pier.start,pier.end))<RADIUS+.52:return false

@@ -16,13 +16,35 @@ static func _create(city:RefCounted,row:Dictionary,began:int)->Dictionary:
 	var valid:Dictionary=city._validate_terrain_fields(row)
 	if not valid.ok:return valid
 	if city.PlacedLandmarks.stroke_conflicts(city,row.points,row.radius):return city._fail("先移动传世地标，再调整它的地基")
-	city.prepare_ground_height();var before:Dictionary=city.snapshot();var candidate:RefCounted=city.get_script().new()
-	var restored:Dictionary=candidate.restore(before)
-	if not restored.ok:return restored
+	city.prepare_ground_height()
+	var candidate:RefCounted=city.get_script().new()
+	candidate.houses=city.houses
+	candidate.roads=city.roads
+	candidate.waters=city.waters
+	candidate.placed_landmarks=city.placed_landmarks
+	candidate.districts=city.districts
+	candidate.plants=city.plants
+	candidate.plaza_loops=city.plaza_loops
+	candidate.era_modifiers=city.era_modifiers
+	candidate.era_unlocks=city.era_unlocks
+	candidate.creative_settings=city.creative_settings
+	candidate.biome_seed=city.biome_seed
+	candidate.harmony_journey=city.harmony_journey
+	candidate.terrain_policy=city.terrain_policy
+	candidate.terrain_strokes=city.terrain_strokes.duplicate()
+	candidate.terrain_strokes.append(row.duplicate(true))
+	candidate.revision=city.revision+1
+	candidate._frontage_cache=city._frontage_cache.duplicate()
+	if city.has_meta("prepared_frontages"):candidate.set_meta("prepared_frontages",city.get_meta("prepared_frontages"))
+	candidate._junctions.copy_cache_from(city._junctions)
+	candidate._courtyards.copy_cache_from(city._courtyards)
+	if city._courtyard_revision==city.revision:
+		candidate._courtyard_plans_cache=city._courtyard_plans_cache
+		candidate._courtyard_revision=candidate.revision
 	candidate._ground_terrain.copy_cache_from(city._ground_terrain)
 	candidate._terrain_protection.copy_cache_from(city._terrain_protection)
 	candidate._road_heights.copy_cache_from(city._road_heights)
-	candidate.terrain_strokes.append(row.duplicate(true));candidate.revision+=1;candidate.prepare_ground_height()
+	candidate.prepare_ground_height()
 	var bounds:Rect2=city._ground_terrain._stroke_bounds(row);var field=city._ground_terrain
 	var low:Vector2=((bounds.position-field.LAND_RECT.position)/field.STEP).floor().max(Vector2.ZERO)
 	var high:Vector2=((bounds.end-field.LAND_RECT.position)/field.STEP).ceil().min(Vector2(field.COLUMNS-1,field.ROWS-1))
@@ -38,7 +60,7 @@ static func _create(city:RefCounted,row:Dictionary,began:int)->Dictionary:
 	if protected_count>0:message+="\n屋基、内院和路床保持"
 	if limited>0:message+="\n岸线或边界限制部分平顶"
 	if changed==0:message+="\n当前范围没有可改变的地面"
-	return {"ok":true,"city_instance":city.get_instance_id(),"revision":city.revision,"signature":signature(city),"row":row,"row_hash":hash(row),"before":before,"candidate":candidate,"bounds":bounds,"changed_vertices":changed,"protected_samples":protected_count,"limited_samples":limited,"message":message,"elapsed_ms":(Time.get_ticks_usec()-began)/1000.}
+	return {"ok":true,"city_instance":city.get_instance_id(),"revision":city.revision,"signature":signature(city),"row":row,"row_hash":hash(row),"candidate":candidate,"bounds":bounds,"changed_vertices":changed,"protected_samples":protected_count,"limited_samples":limited,"message":message,"elapsed_ms":(Time.get_ticks_usec()-began)/1000.}
 static func commit(city:RefCounted,plan:Dictionary)->Dictionary:
 	if not plan.get("ok",false):return plan
 	if plan.city_instance!=city.get_instance_id() or plan.revision!=city.revision or plan.signature!=signature(city):return city._fail("地形已变化，请重新预览这一笔")

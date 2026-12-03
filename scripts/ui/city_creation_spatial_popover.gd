@@ -53,6 +53,8 @@ func setup(owner,ui_root:Control)->void:
 	name_field.placeholder_text="为这栋房子命名";name_field.tooltip_text="输入名字后按 Enter 保存"
 	name_field.text_submitted.connect(_rename_house);heading.add_child(name_field)
 	tier=Label.new();tier.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	tier.tooltip_text="建筑雅度 · 随体量、邻水林木与细部点缀自然提升"
+	tier.mouse_filter=Control.MOUSE_FILTER_PASS
 	tier.add_theme_color_override("font_color",UI.GREEN);heading.add_child(tier)
 	var finish_row:=HBoxContainer.new();finish_row.add_theme_constant_override("separation",4);column.add_child(finish_row)
 	style_button=_seal(finish_row,"house","风貌",_cycle_style);style_button.custom_minimum_size=Vector2(76,42)
@@ -103,11 +105,11 @@ func setup(owner,ui_root:Control)->void:
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",12)
 	status.add_theme_color_override("font_color",UI.MUTED);summary.add_child(status)
 	var actions:=HBoxContainer.new();actions.add_theme_constant_override("separation",5);column.add_child(actions)
-	var extend:=_seal(actions,"house","加建",_extend_house);extend.name="ExtendHouse";extend.custom_minimum_size=Vector2(76,42)
-	choir_button=_seal(actions,"district","曲风",_cycle_cluster_style);choir_button.custom_minimum_size=Vector2(76,42)
-	temperament_button=_seal(actions,"music","律动",_cycle_temperament);temperament_button.custom_minimum_size=Vector2(76,42)
-	concert_button=_seal(actions,"audition","邀演",_invite);concert_button.custom_minimum_size=Vector2(76,42)
-	parade_button=_seal(actions,"music","绘巡游",func()->void:demo.conductor_gesture.arm(target_house_id));parade_button.custom_minimum_size=Vector2(76,42)
+	var extend:=_seal(actions,"house","加建",_extend_house);extend.name="ExtendHouse";extend.custom_minimum_size=Vector2(82,50)
+	choir_button=_seal(actions,"district","曲风",_cycle_cluster_style);choir_button.custom_minimum_size=Vector2(82,50)
+	temperament_button=_seal(actions,"music","律动",_cycle_temperament);temperament_button.custom_minimum_size=Vector2(82,50)
+	concert_button=_seal(actions,"audition","邀演",_invite);concert_button.custom_minimum_size=Vector2(82,50)
+	parade_button=_seal(actions,"music","绘巡游",func()->void:demo.conductor_gesture.arm(target_house_id));parade_button.custom_minimum_size=Vector2(82,50)
 	ring.setup(self)
 	var sample:=Button.new();sample.name="SampleHouseAppearance";sample.text="沿用此屋外观";sample.add_theme_font_size_override("font_size",12);sample.pressed.connect(_sample_appearance);ring.left.get_child(0).add_child(sample)
 	inspector=preload("res://scripts/ui/city_creation_house_inspector.gd").new();inspector.setup(self,ring)
@@ -162,7 +164,7 @@ func refresh()->void:
 		button.modulate.a=.42 if button.disabled else 1.;button.queue_redraw()
 	var style_key:=str(house.get("style","classic"));var style_index:int=demo.State.HOUSE_STYLES.find(style_key)
 	style_button.caption="屋式·"+["灰泥","木构","石砌","圆塔"][maxi(0,style_index)]
-	style_button.tooltip_text="地标保留专属屋式" if house.has("signature") else "此屋屋式 · 直接选择灰泥、木构、石砌或圆塔；手选原型保留，实际外观按适配规则出现。"
+	style_button.tooltip_text="地标保留专属屋式" if house.has("signature") else "切换灰泥、木构、石砌或圆塔屋式"
 	style_button.disabled=house.has("signature");style_button.queue_redraw()
 	var architecture=preload("res://scripts/world/city_creation_architecture_choice.gd")
 	var available:Array=architecture.choices(demo.state,house);var selected:String=str(house.get("architecture",""))
@@ -194,6 +196,7 @@ func refresh()->void:
 	var biome_label:=str(demo.state.biome_bonus(target_house_id).get("label",""))
 	if not biome_label.is_empty():status.text+="\n"+biome_label
 	status.tooltip_text=status.text;status.text=ring.status_caption(self,house)
+	if inspector!=null:inspector.sync_business_step()
 	_update_anchor(house)
 
 func follow()->void:

@@ -1,5 +1,5 @@
 extends "res://tools/check_creation_lighting_comparison_live.gd"
-const Old=preload("res://tests/fixtures/published_baselines/vegetation_remake_20261106/baseline/foliage_adapter.gd")
+const Old=preload("res://验证记录/PlayTest/vegetation_remake_20261106/baseline/foliage_adapter.gd")
 func install(bank:RefCounted)->void:
 	for node:MultiMeshInstance3D in demo.town.vegetation_layer.find_children("*","MultiMeshInstance3D",true,false):
 		if not node.has_meta("source_part"):

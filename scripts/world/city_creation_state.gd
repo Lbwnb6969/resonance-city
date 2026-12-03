@@ -128,6 +128,7 @@ var _growth_geometry_revision := -1
 var _growth_geometry_cache: Dictionary = {}
 var districts: Array[Dictionary] = []
 var musical_links: Array[Dictionary] = []
+var guided_village_pace := false
 var revision := 0
 var dirty := false
 var life_progress := {"purchases":0,"gatherings":0,"concerts":0,"tea_parties":0,"tea_visits":0,"auto_concerts":0}
@@ -179,8 +180,10 @@ var _next_plant_id := 1
 var _next_water_id := 1
 var _next_district_id := 1
 var _high_watermark := {"house": 0, "cell": 0, "road": 0, "plant": 0, "water": 0, "district": 0}
+const CommandHistory := preload("res://scripts/core/city_command_history.gd")
 var _undo: Array[Dictionary] = []
 var _redo: Array[Dictionary] = []
+var last_change_set: Dictionary = {}
 
 
 func initialize_empty()->void:
@@ -190,10 +193,11 @@ func initialize_empty()->void:
 	houses.clear();roads.clear();plants.clear();waters.clear();districts.clear();terrain_strokes.clear()
 	_next_house_id=1;_next_cell_id=1;_next_road_id=1;_next_plant_id=1;_next_water_id=1;_next_district_id=1
 	_high_watermark={"house":0,"cell":0,"road":0,"plant":0,"water":0,"district":0}
-	revision+=1;_undo.clear();_redo.clear()
+	revision+=1;_undo.clear();_redo.clear();last_change_set={}
 
 func initialize() -> void:
 	remove_meta("functional_zones")
+	guided_village_pace = false
 	CreationPolicy.Save.reset(self)
 	biome_seed={};_biome_revision=-1;_biome_bonuses={}
 	era_modifiers.clear();archive_unlocks.clear();music_mode="";harmony_journey.clear()
@@ -281,6 +285,7 @@ func initialize() -> void:
 	dirty = false
 	_undo.clear()
 	_redo.clear()
+	last_change_set = {}
 
 
 func add_cell(house_id: String, x: int, z: int, level: int, kind: String = "room") -> Dictionary:
@@ -332,7 +337,7 @@ func add_cells(house_id: String, cells: Array) -> Dictionary:
 	var result := preview_add_cells(house_id, cells)
 	if not result.ok or result.added_count == 0:
 		return result
-	var before := snapshot()
+	var before := CommandHistory.capture_before(self)
 	var index := _house_index(house_id)
 	var candidate: Dictionary = houses[index].duplicate(true)
 	candidate.cells.append_array(result.added_cells.duplicate(true))
@@ -502,7 +507,7 @@ func _removal_preview(removed: Array[Dictionary], whole_house: bool) -> Dictiona
 func _apply_removal(house_id: String, preview: Dictionary, label: String) -> Dictionary:
 	if not preview.ok:
 		return preview
-	var before := snapshot()
+	var before := CommandHistory.capture_before(self)
 	var index := _house_index(house_id)
 	if preview.whole_house:
 		houses.remove_at(index)
@@ -515,7 +520,9 @@ func _apply_removal(house_id: String, preview: Dictionary, label: String) -> Dic
 		for cell in houses[index].cells:
 			if not removed.has(cell.id):
 				kept.append(cell)
-		houses[index].cells = kept
+		var updated: Dictionary = houses[index].duplicate(true)
+		updated.cells = kept
+		houses[index] = updated
 	_commit(before, label)
 	return preview
 
@@ -524,7 +531,7 @@ func add_house(position: Vector2) -> Dictionary:
 	var result := validate_add_house(position)
 	if not result.ok:
 		return result
-	var before := snapshot()
+	var before := CommandHistory.capture_before(self)
 	var house_number := maxi(_next_house_id, int(_high_watermark.house) + 1)
 	var cell_number := maxi(_next_cell_id, int(_high_watermark.cell) + 1)
 	var house := {"id": "h%d" % house_number, "name": "石榴巷%d号" % house_number, "role": "residential", "bakery_open":true,"workshop_open":true,"auto_matinee":false, "origin": [position.x, position.y], "cells": [{"id": "c%d" % cell_number, "x": 0, "z": 0, "level": 0, "kind": "room", "source": "new_house"}], "palette": (house_number - 1) % 6, "seed": 81000 + house_number * 977}
@@ -539,6 +546,19 @@ func add_house(position: Vector2) -> Dictionary:
 	Eras.refresh(self)
 	_commit(before, "新建房屋")
 	return {"ok": true, "message": "新房屋已建成", "house_id": house.id,"base_y":house.base_y}
+
+func add_house_oriented(position: Vector2, preset_yaw: float = 0.0) -> Dictionary:
+	var res := add_house(position)
+	if not res.ok: return res
+	var norm_yaw := wrapf(preset_yaw, -PI, PI)
+	if absf(norm_yaw) > 0.001 and rotate_house(str(res.house_id), norm_yaw).ok: res["yaw"] = norm_yaw
+	return res
+
+func toggle_house_door(house_id: String, cell_id: String, side: Vector2i) -> Dictionary:
+	return preload("res://scripts/world/city_creation_door_authoring.gd").toggle_door(self, house_id, cell_id, side)
+
+func set_house_primary_door(house_id: String, cell_id: String, side: Vector2i) -> Dictionary:
+	return preload("res://scripts/world/city_creation_door_authoring.gd").set_primary_door(self, house_id, cell_id, side)
 
 
 func validate_add_house(position: Vector2) -> Dictionary:
@@ -561,9 +581,11 @@ func set_house_role(house_id: String, role: String) -> Dictionary:
 	if not can_assign_role(role):return _fail("这个用途所属时代尚未开启，可在手册中开启自由创作")
 	if houses[index].role == role:
 		return {"ok": true, "message": "建筑用途未变"}
-	var before := snapshot()
+	var before := CommandHistory.capture_before(self)
 	return_craft(house_id)
-	houses[index].role = role
+	var updated_role: Dictionary = houses[index].duplicate(true)
+	updated_role.role = role
+	houses[index] = updated_role
 	_prune_missing_journeys()
 	_commit(before, "更改建筑用途")
 	return {"ok": true, "message": "建筑用途已更改"}
@@ -599,10 +621,12 @@ func set_house_palette(house_id: String, palette: int) -> Dictionary:
 	if palette<0 or palette>3: return _fail("请选择现有的四种房屋配色")
 	if int(houses[index].palette)==palette and not houses[index].has("finish") and not houses[index].has("custom_colors"):
 		return {"ok":true,"message":"房屋配色未变","no_op":true}
-	var before := snapshot()
-	houses[index].palette = palette
-	houses[index].erase("finish")
-	houses[index].erase("custom_colors")
+	var before := CommandHistory.capture_before(self)
+	var updated_palette: Dictionary = houses[index].duplicate(true)
+	updated_palette.palette = palette
+	updated_palette.erase("finish")
+	updated_palette.erase("custom_colors")
+	houses[index] = updated_palette
 	_commit(before,"更改房屋配色")
 	return {"ok":true,"message":"房屋已换上配色","appearance_house_id":house_id}
 
@@ -617,9 +641,11 @@ func set_house_colors(house_id:String,wall:Color,roof:Color)->Dictionary:
 		if not is_finite(value):return _fail("配色数值无效")
 	var colors:Dictionary={"wall":wall.clamp().to_html(false),"roof":roof.clamp().to_html(false)}
 	if houses[index].get("custom_colors",{})==colors:return {"ok":true,"no_op":true,"message":"房屋配色未变"}
-	var before:=snapshot()
-	houses[index].custom_colors=colors
-	houses[index].erase("finish")
+	var before := CommandHistory.capture_before(self)
+	var updated_colors: Dictionary = houses[index].duplicate(true)
+	updated_colors.custom_colors = colors
+	updated_colors.erase("finish")
+	houses[index] = updated_colors
 	_commit(before,"自选房屋配色")
 	return {"ok":true,"message":"已换上自选配色","appearance_house_id":house_id}
 
@@ -701,9 +727,11 @@ func set_house_finish(house_id: String, finish: String) -> Dictionary:
 	if not Growth.FINISHES.has(finish): return _fail("未知的房屋饰色")
 	if not finish_available(finish):return _fail("先在手记或声学图鉴中解锁这款饰色")
 	if houses[index].get("finish", "")==finish: return {"ok":true,"message":"房屋饰色未变","no_op":true}
-	var before := snapshot()
-	houses[index].finish = finish
-	houses[index].erase("custom_colors")
+	var before := CommandHistory.capture_before(self)
+	var updated_finish: Dictionary = houses[index].duplicate(true)
+	updated_finish.finish = finish
+	updated_finish.erase("custom_colors")
+	houses[index] = updated_finish
 	_commit(before,"换上成长饰色")
 	return {"ok":true,"message":"已换上"+str(Growth.FINISHES[finish].name),"appearance_house_id":house_id}
 
@@ -717,8 +745,10 @@ func set_house_name(house_id: String, house_name: String) -> Dictionary:
 		return _fail("请填写建筑名字")
 	if houses[index].name == clean:
 		return {"ok": true, "message": "建筑名字未变"}
-	var before := snapshot()
-	houses[index].name = clean
+	var before := CommandHistory.capture_before(self)
+	var updated_name: Dictionary = houses[index].duplicate(true)
+	updated_name.name = clean
+	houses[index] = updated_name
 	_commit(before, "命名建筑")
 	return {"ok": true, "message": "建筑名字已保存"}
 
@@ -1182,7 +1212,7 @@ func prepare_ground_height() -> bool:
 	_prepare_raw_height()
 	_road_heights.prepare(self)
 	var protection: Array = _terrain_protection.build(self,_road_heights.profiles)
-	var changed: bool = _ground_terrain.prepare(waters,water_clearance,terrain_strokes,protection)
+	var changed: bool = _ground_terrain.prepare(waters,water_clearance,terrain_strokes,protection,_terrain_protection.fast_signature())
 	_ground_revision = revision
 	return changed
 
@@ -1231,7 +1261,7 @@ func add_water(points: Array[Vector2], width: float = 2.4, kind: String = "chann
 	var valid := preview_water(points, width, kind)
 	if not valid.ok or valid.get("no_op",false):
 		return valid
-	var before := snapshot()
+	var before := CommandHistory.capture_before(self)
 	var number := maxi(_next_water_id, int(_high_watermark.get("water", 0)) + 1)
 	var encoded: Array = []
 	for point in points:
@@ -1259,12 +1289,15 @@ func remove_water_at(position: Vector2) -> Dictionary:
 			if not valid.ok:
 				return _fail("填回后道路 %s 无法完整跨岸：%s" % [road.id, valid.message])
 			bridge_flags.append(valid.bridge)
-		var before := snapshot()
+		var before := CommandHistory.capture_before(self)
 		waters.remove_at(index)
 		# A crossing becomes a ground path after filling. Other crossings keep
 		# their bridge flag, and the original river remains immutable.
 		for road_index in range(roads.size()):
-			roads[road_index].bridge = bridge_flags[road_index]
+			if bool(roads[road_index].get("bridge", false)) != bridge_flags[road_index]:
+				var updated_road: Dictionary = roads[road_index].duplicate(true)
+				updated_road.bridge = bridge_flags[road_index]
+				roads[road_index] = updated_road
 		_commit(before, "填回水域")
 		return {"ok": true, "message": "水域已填回", "water_id": water.id}
 	return _fail("这里没有可填回的自建水域")
@@ -1380,7 +1413,7 @@ func remove_roundabout(point: Vector2) -> Dictionary:
 func remove_road(road_id: String) -> Dictionary:
 	for index in range(roads.size()):
 		if str(roads[index].id)!=road_id: continue
-		var before := snapshot()
+		var before := CommandHistory.capture_before(self)
 		roads.remove_at(index)
 		_commit(before,"移除道路")
 		return {"ok":true,"message":"道路已移除","road_id":road_id}
@@ -1480,30 +1513,12 @@ func vegetation_visible(plant: Dictionary, entrances_by_house: Dictionary = {}) 
 	return _plant_geometry_compatible(plant, [], false, entrances_by_house)
 
 
-func undo() -> Dictionary:
-	if _undo.is_empty():
-		return _fail("没有可撤销的操作")
-	var entry: Dictionary = _undo.pop_back()
-	var appearance: Array[String]=_appearance_delta(entry.before)
-	if appearance.is_empty(): _apply_snapshot(entry.before, true)
-	else: _apply_appearance(entry.before,appearance)
-	_redo.append(entry)
-	revision += 1
-	dirty = true
-	return {"ok": true, "message": "已撤销：" + entry.label,"appearance_house_ids":appearance}
+func undo(defer_paused_counts: bool = false) -> Dictionary:
+	return CommandHistory.undo(self, defer_paused_counts)
 
 
-func redo() -> Dictionary:
-	if _redo.is_empty():
-		return _fail("没有可重做的操作")
-	var entry: Dictionary = _redo.pop_back()
-	var appearance: Array[String]=_appearance_delta(entry.after)
-	if appearance.is_empty(): _apply_snapshot(entry.after, true)
-	else: _apply_appearance(entry.after,appearance)
-	_undo.append(entry)
-	revision += 1
-	dirty = true
-	return {"ok": true, "message": "已重做：" + entry.label,"appearance_house_ids":appearance}
+func redo(defer_paused_counts: bool = false) -> Dictionary:
+	return CommandHistory.redo(self, defer_paused_counts)
 
 func _appearance_delta(target: Dictionary) -> Array[String]:
 	if not CreationPolicy.Save.appearance_compatible(self,target):return []
@@ -1546,6 +1561,7 @@ func restore(data: Dictionary) -> Dictionary:
 	life_progress_dirty = false
 	_undo.clear()
 	_redo.clear()
+	last_change_set = {}
 	return {"ok": true, "message": "城市已恢复"}
 
 
@@ -2546,11 +2562,7 @@ func _plant_geometry_compatible(plant: Dictionary, extra: Array, include_existin
 		for entrance: Dictionary in entrances:
 			if position.distance_to(entrance.clearance_at) <= 0.95+clearance: return false
 	for road in roads:
-		for index in range(1, road.points.size()):
-			var a := Vector2(float(road.points[index - 1][0]), float(road.points[index - 1][1]))
-			var b := Vector2(float(road.points[index][0]), float(road.points[index][1]))
-			if _distance_to_segment(position, a, b) <= float(road.width) * 0.5 + 0.45 + clearance:
-				return false
+		if GardenSpecies.road_blocks(self,position,clearance,road):return false
 	var all_plants: Array = []
 	if include_existing:
 		all_plants.append_array(plants)
@@ -2610,8 +2622,7 @@ func _commit(before: Dictionary, label: String) -> void:
 	_normalize_craft_transit()
 	revision += 1
 	dirty = true
-	_undo.append({"before": before, "after": preload("res://scripts/world/city_creation_paused_counter_history.gd").history_snapshot(self), "label": label})
-	_redo.clear()
+	CommandHistory.commit(self, before, label)
 
 
 var _house_indices:Dictionary={}
@@ -2697,8 +2708,8 @@ func _pair_overlaps(first: Dictionary, second: Dictionary) -> bool:
 	return false
 
 
-func _apply_snapshot(data: Dictionary, preserve_issued_ids: bool = false) -> void:
-	var paused_policy:Dictionary=preload("res://scripts/world/city_creation_paused_counter_history.gd").before_restore(self,preserve_issued_ids)
+func _apply_snapshot(data: Dictionary, preserve_issued_ids: bool = false, defer_paused_counts: bool = false) -> void:
+	var paused_policy:Dictionary=preload("res://scripts/world/city_creation_paused_counter_history.gd").before_restore(self,preserve_issued_ids,defer_paused_counts)
 	_synergy_revision=-1
 	_quality_geometry_revision=-1
 	_signature_bonuses_revision=-1
@@ -2709,14 +2720,9 @@ func _apply_snapshot(data: Dictionary, preserve_issued_ids: bool = false) -> voi
 	_raw_ground_revision = -1
 	_road_heights = RoadHeights.new()
 	_courtyard_revision = -1
-	var had_plants := Serializer.apply_data(self,data,preserve_issued_ids,paused_policy)
+	Serializer.LegacySchemaMigrator.apply_data(self,data,preserve_issued_ids,paused_policy)
 	if preserve_issued_ids:
 		for id:String in resonance_afterglow:resonance_afterglow[id]=minf(float(resonance_afterglow[id]),afterglow_limit(id))
-	if not had_plants:
-		var preserved_plant_watermark := int(_high_watermark.get("plant", 0))
-		_generate_initial_plants()
-		_high_watermark["plant"] = maxi(int(_high_watermark.get("plant", 0)), preserved_plant_watermark)
-		_next_plant_id = maxi(_next_plant_id, int(_high_watermark["plant"]) + 1)
 	if preserve_issued_ids:
 		_prune_missing_journeys()
 	_prune_afterglow()
@@ -2735,28 +2741,13 @@ func house_entrances(house_id: String) -> Array[Dictionary]:
 	if has_meta("prepared_frontages"):return preload("res://scripts/visual/city_creation_prepared_frontages.gd").read(self,house_id)
 	for house: Dictionary in houses:
 		if str(house.id)!=house_id: continue
-		var near:Dictionary=preload("res://scripts/world/city_creation_frontage_neighborhoods.gd").for_house(self,house_id)
-		var signature: Array=[house.origin.duplicate(),[],Rotation.Frame.yaw(house),Rotation.Frame.Hinge.key(house)]
-		if preload("res://scripts/world/city_creation_acoustic_shell.gd").selected(house):signature.append(preload("res://scripts/world/city_creation_acoustic_shell.gd").frontage_key(house).duplicate(true))
-		for cell: Dictionary in house.cells:
-			if int(cell.level)==0:
-				signature[1].append([str(cell.id),int(cell.x),int(cell.z),str(cell.kind)])
-		for road: Dictionary in near.get("roads",roads):
-			signature.append([str(road.id),float(road.width),road.points.duplicate(true)])
-		signature.append(Frontage.blocker_signature(house,near.get("houses",houses)))
-		var cached: Dictionary=_frontage_cache.get(house_id,{})
-		if cached.is_empty() or cached.signature!=signature:
-			cached={"signature":signature,"records":Frontage.entrances(house,near.get("roads",roads),near.get("houses",houses)),"passages":Passage.for_house(house,near.get("roads",roads))}
-			_frontage_cache[house_id]=cached
-		var result: Array[Dictionary]=[]
-		result.assign(cached.records.duplicate(true))
-		return result
+		return preload("res://scripts/visual/city_creation_prepared_frontages.gd").derive(self,house)
 	_frontage_cache.erase(house_id)
 	return []
 
 
 func house_passages(house_id: String) -> Array[Dictionary]:
-	house_entrances(house_id)
+	if not has_meta("prepared_frontages"): house_entrances(house_id)
 	var result: Array[Dictionary]=[]
 	if _frontage_cache.has(house_id): result.assign(_frontage_cache[house_id].passages.duplicate(true))
 	return result
@@ -2766,12 +2757,16 @@ func _validate_house_site(house: Dictionary, road_rows: Variant = null, water_ro
 	var scene_roads: Array = roads if road_rows == null else road_rows
 	if preload("res://scripts/world/city_creation_wide_passage.gd").incompatible(house,scene_roads,Passage.for_house):return _fail("宽穿堂保留单向实体支撑，请避开交叉洞口")
 	if Rotation.Frame.transformed(house):return Rotation.site(self,house,scene_roads,waters if water_rows==null else water_rows)
-	for marker: Dictionary in Roundabouts.all(scene_roads):
-		for cell: Dictionary in house.cells:
-			if int(cell.level)!=0: continue
-			var at:=Vector2(house.origin[0],house.origin[1])+Vector2(cell.x,cell.z)*CELL_UNIT
-			var offset: Vector2=(at-Vector2(marker.center)).abs()-Vector2.ONE*.9
-			if offset.max(Vector2.ZERO).length()<float(marker.radius)+.3: return _fail("请给环岛广场留出空间")
+	var has_rb := false
+	for r: Dictionary in scene_roads:
+		if r.has("roundabouts"): has_rb = true; break
+	if has_rb:
+		for marker: Dictionary in Roundabouts.all(scene_roads):
+			for cell: Dictionary in house.cells:
+				if int(cell.level)!=0: continue
+				var at:=Vector2(house.origin[0],house.origin[1])+Vector2(cell.x,cell.z)*CELL_UNIT
+				var offset: Vector2=(at-Vector2(marker.center)).abs()-Vector2.ONE*.9
+				if offset.max(Vector2.ZERO).length()<float(marker.radius)+.3: return _fail("请给环岛广场留出空间")
 	var scene_waters: Array = waters if water_rows == null else water_rows
 	for cell in house.cells:
 		var center := Vector2(float(house.origin[0]) + cell.x * CELL_UNIT, float(house.origin[1]) + cell.z * CELL_UNIT)
@@ -2788,7 +2783,19 @@ func _validate_house_site(house: Dictionary, road_rows: Variant = null, water_ro
 				return _fail("房屋不能建在水域中")
 		if cell.level == 0:
 			for road in scene_roads:
-				if Frontage.road_cell_conflict(house,cell,road.points,float(road.width)):
+				var rw := float(road.width)
+				var rpts: Array = road.points
+				var min_x := float(rpts[0][0]); var max_x := min_x; var min_z := float(rpts[0][1]); var max_z := min_z
+				for rp: Array in rpts:
+					var px := float(rp[0]); var pz := float(rp[1])
+					if px < min_x: min_x = px
+					elif px > max_x: max_x = px
+					if pz < min_z: min_z = pz
+					elif pz > max_z: max_z = pz
+				var pad := rw * 0.5 + 0.05
+				if max_x + pad < footprint.position.x or min_x - pad > footprint.end.x or max_z + pad < footprint.position.y or min_z - pad > footprint.end.y:
+					continue
+				if Frontage.road_cell_conflict(house,cell,rpts,rw):
 					return _fail("这里需要给道路留出空间")
 	if house.get("signature","")=="floating_amphitheater" and AmphitheaterPlan.for_house(self,house,scene_waters).is_empty():return _fail("将剧场沿岸放置，让水上舞台伸入水面")
 	return {"ok": true, "message": ""}
@@ -2982,7 +2989,7 @@ func add_terrain_stroke(points: Array[Vector2],mode: String,radius: float = 3.5,
 	if not valid.ok: return valid
 	if PlacedLandmarks.stroke_conflicts(self,encoded,radius):return _fail("先移动传世地标，再调整它的地基")
 	if passes<1 or passes>2: return _fail("地形笔画层数无效")
-	var before:=snapshot()
+	var before := CommandHistory.capture_before(self)
 	# A ridge preset lays two existing-format layers in one undo transaction.
 	for layer in range(passes): terrain_strokes.append(row.duplicate(true))
 	_commit(before,"塑造地貌")

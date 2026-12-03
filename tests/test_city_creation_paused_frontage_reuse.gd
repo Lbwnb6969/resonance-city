@@ -2,7 +2,7 @@ extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Life=preload("res://scripts/world/city_creation_life.gd")
 const History=preload("res://scripts/world/city_creation_paused_counter_history.gd")
-const Before=preload("res://tests/fixtures/published_baselines/paused_geometry_queries_20261106/original_history.gd")
+const Before=preload("res://验证记录/PlayTest/paused_geometry_queries_20261106/original_history.gd")
 const Frontages=preload("res://scripts/visual/city_creation_prepared_frontages.gd")
 const Snapshot=preload("res://scripts/world/city_creation_paused_counter_snapshot.gd")
 var checks:=0

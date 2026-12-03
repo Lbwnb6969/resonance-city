@@ -53,3 +53,16 @@ var palace:Dictionary={}
 var role_prop_added:=false
 var joined:bool
 var stats:Dictionary={"units":0,"cpu_ms":0.,"peak_ms":0.,"part_peaks":{}}
+
+static func merge_prepared(town:Node3D,built:Node3D,row:Dictionary,budget_ms:float)->bool:
+	if not built.has_meta("creation_wall_base_y") and built.has_meta("palette_colors"):
+		built.set_meta("creation_wall_base_y",float(row.get("base_y",0.)))
+		built.set_meta("creation_wall_story_height",town.FLOOR)
+	return town.mesh_batcher.merge_budgeted(built,budget_ms)
+
+static func prepare_colors(town:Node3D,built:Node3D,row:Dictionary,budget_ms:float)->bool:
+	if not built.has_meta("palette_colors"):return true
+	var cached:Dictionary=town.house_geometry_cache.get(str(row.id),{})
+	if cached.is_empty():return town._prepare_house_colors(built,budget_ms)
+	built.set_meta("color_geometry_fingerprint",cached.fingerprint)
+	return town.HouseColors.prepare(town,built,row,budget_ms)

@@ -7,6 +7,9 @@ static func current(city:RefCounted)->Dictionary:
 	var result:=Legacy.current(city)
 	for key:String in result.keys():
 		if key.begins_with("house/"):result.erase(key)
+	return _add_geometry(city,result)
+
+static func _add_geometry(city:RefCounted,result:Dictionary)->Dictionary:
 	result.house_peak=city.houses.size();var cells:=0
 	for house:Dictionary in city.houses:cells+=house.cells.size()
 	result.cell_peak=maxi(0,cells-city.houses.size())
@@ -36,7 +39,7 @@ static func spaces(city:RefCounted)->Dictionary:
 	return result
 static func baseline(city:RefCounted)->Dictionary:
 	var result:=Legacy.baseline(city)
-	var counts:=current(city)
+	var counts:=_add_geometry(city,{})
 	for key:String in counts:result[key]=maxi(int(result.get(key,0)),int(counts[key]))
 	return result
 static func loaded(city:RefCounted)->void:

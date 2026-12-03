@@ -11,7 +11,7 @@ static func selected(r,job,cell:Dictionary)->bool:
 static func body(parent:Node3D,house:Dictionary,cell:Dictionary)->StaticBody3D:
 	var result:=StaticBody3D.new();result.set_meta("house_id",str(house.id));result.set_meta("cell_id",str(cell.id));result.set_meta("cell",cell.duplicate(true));parent.add_child(result);return result
 static func box(r,parent:Node3D,collider:StaticBody3D,size:Vector3,at:Vector3,color:Color,kind:int=Wall.Kind.STONE)->MeshInstance3D:
-	var mesh:MeshInstance3D=r._box(parent,size,at,Wall.source(color,null,"component",kind))
+	var mesh:MeshInstance3D=r._box(parent,size,at,Wall.component(r,color,kind))
 	if collider!=null:
 		var collision:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=size;collision.shape=shape;collision.position=at;collider.add_child(collision)
 	return mesh
@@ -71,6 +71,7 @@ static func build(r,job)->void:
 	var p:=data(r,job)
 	if p.is_empty():return
 	var cell:Dictionary=p.upper;var node:Node3D=job.root.get_node(str(cell.id));var feature:=Node3D.new();feature.name="OrganicFacade";feature.rotation.y=float(p.angle);node.add_child(feature)
+	_pick_host_roof(r,job,cell)
 	var pick:=body(feature,job.house,cell);var poly:=Plan.outline(p);var mode:=int(p.mode)
 	slab(r,feature,pick,poly,1.775,.15,Color("c7b995"))
 	if mode<3:oriel(r,feature,pick,p,job.palette)
@@ -78,14 +79,22 @@ static func build(r,job)->void:
 		var iron:=Color("4e615d");var count:=0
 		for i in range(1,poly.size()-1):
 			var a:=Vector3(poly[i].x,1.85,poly[i].y);var b:=Vector3(poly[i+1].x,1.85,poly[i+1].y)
-			rod(r,feature,pick,a,a+Vector3.UP*.40,.025,iron)
+			rod(r,feature,pick,a,a+Vector3.UP*.40,.032,iron)
 			for h:float in [.12,.40]:rod(r,feature,pick,a+Vector3.UP*h,b+Vector3.UP*h,.024,iron)
-			var mid:=(a+b)*.5;rod(r,feature,pick,mid,mid+Vector3.UP*.40,.016,iron);count+=1
+			var mid:=(a+b)*.5;rod(r,feature,pick,mid,mid+Vector3.UP*.40,.017,iron)
+			box(r,feature,null,Vector3(.037,.047,.037),mid+Vector3.UP*.245,iron,Wall.Kind.METAL).set_meta("balcony_rail",true)
+			count+=1
 		var last:=Vector3(poly[-1].x,1.85,poly[-1].y);rod(r,feature,pick,last,last+Vector3.UP*.40,.025,iron)
-		for x:float in [-.58,.58] if mode==3 else [1.55]:
-			box(r,feature,pick,Vector3(.32,.16,.18),Vector3(x,2.13,1.56),Color("987752"))
+		for index:int in [1,poly.size()-1]:
+			var corner:=Vector3(poly[index].x,2.22,poly[index].y)
+			box(r,feature,pick,Vector3(.075,.07,.075),corner,Color("c7b995")).name="BalconyStonePostCap"
+			box(r,feature,null,Vector3(.087,.026,.087),corner+Vector3.UP*.042,Color("d1c29f")).name="BalconyStoneCapMolding"
+		var pots:=[Vector2(-.57,1.50),Vector2(.57,1.50)] if mode==3 else [Vector2(1.45,1.33)]
+		for at:Vector2 in pots:
+			box(r,feature,pick,Vector3(.26,.14,.14),Vector3(at.x,1.92,at.y),Color("987752"),Wall.Kind.TERRACOTTA)
+			box(r,feature,pick,Vector3(.28,.024,.16),Vector3(at.x,1.984,at.y),Color("aa805c"),Wall.Kind.TERRACOTTA).name="BalconyPlanterRim"
 			for i in range(5):
-				r._crown(feature,Vector3(x+sin(i*2.4)*.12,2.24+float(i%2)*.04,1.56+cos(i*2.4)*.06),Vector3(.08,.05,.07),Color("9e605c") if i%2 else Color("728a58"))
+				r._crown(feature,Vector3(at.x+sin(i*2.4)*.083,2.036+float(i%2)*.027,at.y+cos(i*2.4)*.045),Vector3(.066,.060,.054),Color("aa6c66") if i%2 else Color("728a58"))
 		stairs(r,job,p)
 		var detail:=preload("res://scripts/visual/city_creation_balcony_detail.gd").new();job.root.add_child(detail)
 		job.root.set_meta("balcony_center",node.position+Vector3(0,2.,1.4))
@@ -99,6 +108,26 @@ static func build(r,job)->void:
 		var mesh:MeshInstance3D=r._triangles(feature,faces,job.palette[2]);Wall.apply(mesh,Wall.Kind.CANTILEVER)
 	job.root.set_meta("organic_facade",{"mode":mode,"cell_id":str(cell.id),"lower_id":str(p.lower.id),"side":p.side,"outline":poly,"stair_steps":12 if mode>=3 else 0})
 	preload("res://scripts/visual/city_creation_roof_window_glow.gd").record(job.root,feature,"balcony")
+
+static func _pick_host_roof(r,job,cell:Dictionary)->void:
+	var root:Node3D=job.root
+	if root.has_meta("roof_pitch") or not root.has_node("JoinedRoofSurface") or root.has_node("OrganicRoofPick_"+str(cell.id)):return
+	# The balcony replaces the solid upper-room box with an open shell.
+	# Register its roof before the same hinge pass that bends the visible tiles.
+	var faces:=PackedVector3Array()
+	for patch:Dictionary in r.building_context.roof_patches(str(job.house.id)):
+		if patch.surface=="roof" and str(patch.cell_id)==str(cell.id):
+			faces.append_array(PackedVector3Array(patch.vertices))
+	if faces.is_empty():return
+	var roof:=body(root,job.house,cell)
+	roof.name="BalconyHostRoofPick"
+	roof.set_meta("roof_surface",true)
+	var shape:=ConcavePolygonShape3D.new()
+	shape.backface_collision=true;shape.set_faces(faces)
+	var collider:=CollisionShape3D.new()
+	collider.shape=shape;roof.add_child(collider)
+	if job.hidden:r._hold_house_body(roof)
+
 static func oriel(r,node:Node3D,pick:StaticBody3D,p:Dictionary,palette:Array)->void:
 	var poly:=Plan.outline(p)
 	for i in range(1,poly.size()):

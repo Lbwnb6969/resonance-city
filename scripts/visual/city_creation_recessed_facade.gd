@@ -25,10 +25,33 @@ static func shell(r,job,frame,wall:Node3D,direction:Vector2i,width:float,center:
 	var plan:={"version":1,"door":door,"width":width,"height":1.7,"holes":holes,"thickness":HALF*2.}
 	if guild:plan["center_x"]=center.x
 	if not row_windows.is_empty():plan["row_profile"]=row_profile.kind
-	var mesh:MeshInstance3D=r._triangles(wall,faces(plan),job.palette[0]);mesh.material_override=job.walls;mesh.name="RecessedFacadeShell"
-	if job.style=="stone":r._stone_arch_surface(mesh,job.walls)
+	var stone: bool = job.style=="stone"
+	var key := ["shell",plan.width,plan.get("center_x",0.),holes,stone]
+	var mesh := install_template(r,wall,key,job.walls)
+	if mesh == null:
+		mesh=r._triangles(wall,faces(plan),job.palette[0]);mesh.material_override=job.walls
+		if stone: r._stone_arch_surface(mesh,job.walls)
+		remember_template(r,key,mesh.mesh)
+	mesh.name="RecessedFacadeShell"
 	wall.set_meta("recessed_facade",plan)
 	return true
+
+static func install_template(r, parent: Node3D, key: Array, material: Material) -> MeshInstance3D:
+	if not r.has_meta("assembly_facades"): return null
+	var templates: Dictionary = r.get_meta("assembly_facades")
+	if not templates.has(key): return null
+	var instance := MeshInstance3D.new()
+	instance.mesh=templates[key]
+	instance.material_override=material
+	parent.add_child(instance)
+	return instance
+
+static func remember_template(r, key: Array, mesh: Mesh) -> void:
+	if not r.has_meta("assembly_facades"): return
+	var templates: Dictionary = r.get_meta("assembly_facades")
+	if templates.size() >= 160: return
+	mesh.set_meta("creation_immutable_prefab",true)
+	templates[key]=mesh
 static func outline(hole:Dictionary)->PackedVector2Array:
 	var x:float=hole.x;var radius:float=hole.radius;var low:float=hole.bottom;var spring:float=hole.spring
 	var points:=PackedVector2Array([Vector2(x-radius,low),Vector2(x+radius,low),Vector2(x+radius,spring)])

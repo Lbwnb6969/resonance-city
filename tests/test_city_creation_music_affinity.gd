@@ -2,6 +2,7 @@ extends SceneTree
 const Fixture=preload("res://tools/fixtures/city_creation_space_contract_fixture.gd")
 const Affinity=preload("res://scripts/audio/city_creation_music_affinity.gd")
 const Envelope=preload("res://scripts/audio/city_creation_affinity_envelope.gd")
+const Context=preload("res://scripts/audio/city_creation_expression_context.gd")
 var checks:=0
 var failures:Array=[]
 func check(ok:bool,label:String)->void:
@@ -24,6 +25,18 @@ func run()->void:
 			var sample:=affinity.sample(focus,zoom);var sum:=0.
 			for weight:float in sample.weights.values():sum+=weight
 			check(is_equal_approx(sum,1.) and sample.enclosure>=0. and sample.enclosure<=1.,"normalized local/global blend and far fallback")
+	var close:=affinity.sample(Fixture.ORIGIN,18.,true)
+	var fringe:=affinity.sample(Fixture.ORIGIN+Vector2(-10.,0.),18.,true)
+	var remote:=affinity.sample(Vector2(1000,1000),18.,true)
+	var overview:=affinity.sample(Vector2(1000,1000),64.,true)
+	check(close.enclosure==1. and fringe.enclosure>0. and fringe.enclosure<.55,"local mix preserves strong focus and attenuates at its fringe")
+	check(remote.enclosure==0. and remote.source_ids.is_empty() and remote.contributions.is_empty(),"close-up of empty land does not source color from the entire city")
+	check(remote.era==affinity.sample(Vector2(1000,1000),18.).era,"local quiet does not change the fallback era used for track selection")
+	check(overview==affinity.sample(Vector2(1000,1000),64.),"wide overview still draws colors from the city distribution")
+	var heights:={"low":{"base_y":0.},"high":{"base_y":4.}}
+	var weak_contour:=Context.contour(heights,{"low":.1,"high":.1})
+	check(is_equal_approx(weak_contour.value,.2) and weak_contour.span_m==4.,"slope still uses relative quantiles but colors only within the local budget")
+	check(Context.contour(heights,{"low":0.,"high":0.}).source_ids.is_empty(),"out-of-view heights cannot establish a contour source")
 	var cold:=Fixture.State.new();check(cold.restore(JSON.parse_string(JSON.stringify(city.snapshot()))).ok,"cold author restore")
 	var independent:=Affinity.new();independent.refresh(cold)
 	check(independent.records==affinity.records,"independent cold facts equal cached facts")
@@ -50,4 +63,7 @@ func run()->void:
 	packet=envelope.step(silence,now+.3,.1)
 	check(packet.value==0. and packet.current_source_ids.is_empty(),"new city clears prior envelope immediately")
 	var result:={"ok":failures.is_empty(),"checks":checks,"failures":failures,"seconds":(Time.get_ticks_msec()-began)/1000.}
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://验证记录/M84/music_affinity_20261031"));FileAccess.open("res://验证记录/M84/music_affinity_20261031/cpu.json",FileAccess.WRITE).store_string(JSON.stringify(result,"\t"));print("MUSIC_AFFINITY_CPU ",JSON.stringify(result));quit(0 if failures.is_empty() else 1)
+	var output:="res://验证记录/M84/music_affinity_20261031"
+	for argument:String in OS.get_cmdline_user_args():
+		if argument.begins_with("--out-dir="):output=argument.trim_prefix("--out-dir=")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output));FileAccess.open(output+"/cpu.json",FileAccess.WRITE).store_string(JSON.stringify(result,"\t"));print("MUSIC_AFFINITY_CPU ",JSON.stringify(result));quit(0 if failures.is_empty() else 1)

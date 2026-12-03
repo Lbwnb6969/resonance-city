@@ -5,7 +5,7 @@ const Rewards=preload("res://scripts/world/city_creation_archive_rewards.gd")
 static func render(panel:Control)->void:
 	var lines:PackedStringArray=[]
 	for id:String in Archive.CHORDS:lines.append(("✓ " if id in panel._archive_data.get("chords",[]) else "○ ")+str(Chords.CHORD_NAMES[id]))
-	var card:VBoxContainer=panel._archive_card("和弦留痕 · %d/5"%panel._archive_data.get("chords",[]).size(),"\n".join(lines)+"\n打开留有对应和弦的作品，点击巡礼可看与听，随时返回。")
+	var card:VBoxContainer=panel._archive_card("和弦留痕 · %d/5"%panel._archive_data.get("chords",[]).size(),"\n".join(lines)+"\n读取留有对应和弦的存档，点击巡礼可看与听，随时返回。")
 	for id:String in Archive.CHORDS:
 		var button:=Button.new();button.name="TourChord_"+id;button.text="巡礼 · "+str(Chords.CHORD_NAMES[id]);button.disabled=id not in panel._archive_data.get("chords",[]);card.add_child(button)
 		button.pressed.connect(func()->void:panel.chord_tour_requested.emit(id))

@@ -49,7 +49,7 @@ func refresh(city:RefCounted)->void:
 	var curves:Array=[]
 	for road:Dictionary in city.roads:curves.append({"id":road.id,"bins":Chamber.curves([road])})
 	for house:Dictionary in city.houses:
-		var water:=INF;var water_ids:Array=[];var sway_ids:Array=[];var craft_ids:Array=[]
+		var water:=INF;var water_ids:Array=[];var sway_ids:Array=[];var craft_ids:Array=[];var shore_ids:Array=[]
 		for cell:Dictionary in house.cells:
 			if int(cell.level)!=0:continue
 			var box:Variant=Frame.footprint(house,cell)
@@ -68,12 +68,22 @@ func refresh(city:RefCounted)->void:
 		# An authored bend has shape even in a city with no roads.
 		if Chamber.house(city,house,{}):sway_ids=[house.id]
 		for space:Dictionary in spaces.get("spaces",[]):
-			if space.kind=="artisan" and space.members.has(house.id) and not space.evidence.get("forecourts",[]).is_empty():
+			if not space.members.has(house.id):continue
+			if space.kind=="artisan" and not space.evidence.get("forecourts",[]).is_empty():
 				for id:String in space.source_ids:
 					if not craft_ids.has(id):craft_ids.append(id)
+			if space.kind=="waterfront":
+				for face:Dictionary in space.evidence.get("shore_faces",[]):
+					for id:String in face.get("water_ids",[]):
+						if not shore_ids.has(id):shore_ids.append(id)
 		if Context.architecture(city,house) and not craft_ids.has(house.id):craft_ids.append(house.id)
 		var flow:=maxf(1.-smoothstep(0.,5.2,water),.7225 if not sway_ids.is_empty() else 0.)
 		var sources:Array=water_ids if water<5.2 else []
+		if not shore_ids.is_empty():
+			# A verified view from a usable front already accounts for its distance to the bank.
+			flow=maxf(flow,.85)
+			for id:String in shore_ids:
+				if not sources.has(id):sources.append(id)
 		for id:String in sway_ids:
 			if not sources.has(id):sources.append(id)
 		if flow>0. and not sources.has(house.id):sources.append(house.id)

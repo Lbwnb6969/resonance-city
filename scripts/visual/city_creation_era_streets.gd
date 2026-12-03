@@ -10,18 +10,105 @@ var _revision:=-1
 var _cache:Dictionary={}
 var _cache_signatures:Dictionary={}
 var water_material:ShaderMaterial
+var _rev_key:Array=[]
+var _rev_districts_sig:int=0
+var _rev_plants_sig:int=0
+var _rev_has_era:bool=false
+var _rev_roundabouts:Array=[]
+var _rev_district_bounds:Array=[]
+var _cache_mutex:=Mutex.new()
+
+func prime_revision(city:RefCounted)->void:
+	var key:=[city.get_instance_id(),city.revision]
+	if _rev_key==key:return
+	_rev_key=key
+	_rev_districts_sig=hash(city.districts)
+	_rev_plants_sig=hash(city.plants)
+	_rev_has_era=false
+	_rev_district_bounds=[]
+	for district:Dictionary in city.districts:
+		var theme:=str(district.get("era_theme","pastoral"))
+		if theme!="pastoral":_rev_has_era=true
+		var entry: Dictionary = {"theme": theme, "auto": district.has("auto_members")}
+		if entry.auto:
+			var centers: Array[Vector2] = []
+			var b := Rect2()
+			var has_b := false
+			for mid: String in district.auto_members:
+				var hi: int = city._house_index(mid)
+				if hi < 0: continue
+				var c := Vector2(float(city.houses[hi].origin[0]), float(city.houses[hi].origin[1]))
+				centers.append(c)
+				var cr := Rect2(c - Vector2.ONE * 1.25, Vector2.ONE * 2.5)
+				b = cr if not has_b else b.merge(cr)
+				has_b = true
+			entry["centers"] = centers
+			entry["bounds"] = b
+			entry["valid"] = has_b
+		else:
+			var pts: Array = district.get("points", [])
+			if pts.is_empty():
+				entry["valid"] = false
+			else:
+				var b := Rect2(Vector2(float(pts[0][0]), float(pts[0][1])), Vector2.ZERO)
+				for pt: Array in pts: b = b.expand(Vector2(float(pt[0]), float(pt[1])))
+				entry["bounds"] = b.grow(float(district.get("width", 4.0)) * 0.5 + 0.05)
+				entry["points"] = pts
+				entry["half_w"] = float(district.get("width", 4.0)) * 0.5
+				entry["valid"] = true
+		_rev_district_bounds.append(entry)
+	_rev_roundabouts=city.Roundabouts.all(city.roads)
+func _local_clearance_sig(city: RefCounted, road: Dictionary) -> int:
+	var pts: Array = road.points
+	var bounds := Rect2(Vector2(float(pts[0][0]), float(pts[0][1])), Vector2.ZERO)
+	for pt: Array in pts: bounds = bounds.expand(Vector2(float(pt[0]), float(pt[1])))
+	var reach := bounds.grow(float(road.width) * 0.5 + 3.5)
+	var spatial := preload("res://scripts/world/city_creation_spatial_chunks.gd")
+	var rows: Array = []
+	for other: Dictionary in spatial.query_roads(city, reach.grow(2.5)):
+		if other.id == road.id: continue
+		var ob := Rect2(Vector2(float(other.points[0][0]), float(other.points[0][1])), Vector2.ZERO)
+		for pt: Array in other.points: ob = ob.expand(Vector2(float(pt[0]), float(pt[1])))
+		if ob.grow(float(other.width) * 0.5 + 2.0).intersects(reach, true):
+			rows.append([other.id, other.points, other.width, other.get("roundabouts", [])])
+	for water: Dictionary in city.waters:
+		var wb := Rect2(Vector2(float(water.points[0][0]), float(water.points[0][1])), Vector2.ZERO)
+		for pt: Array in water.points: wb = wb.expand(Vector2(float(pt[0]), float(pt[1])))
+		if wb.grow(float(water.width) * 0.5 + 1.5).intersects(reach, true):
+			rows.append([water.id, water.points, water.width])
+	var house_reach := reach.grow(4.5)
+	for house: Dictionary in spatial.query_houses(city, house_reach):
+		var o := Vector2(float(house.origin[0]), float(house.origin[1]))
+		if house_reach.has_point(o):
+			rows.append([house.id, house.origin, house.cells])
+	return hash(rows)
+
 func prepare(renderer,road:Dictionary)->Dictionary:
 	if str(road.get("decoration","legacy"))!="legacy":return {"notes":[],"water":[],"gateways":[],"gardens":[]}
-	var city:RefCounted=renderer.state;var profile:Dictionary=city.road_profile(road);var samples:Array=profile.samples
+	var city:RefCounted=renderer.state
+	prime_revision(city)
+	var rid:=str(road.id)
+	if not _rev_has_era:
+		var empty_data:Dictionary={"notes":[],"water":[],"gateways":[],"gardens":[]}
+		_cache_mutex.lock()
+		_cache[rid]=empty_data
+		_cache_mutex.unlock()
+		return empty_data
+	var profile:Dictionary=city.road_profile(road);var samples:Array=profile.samples
 	renderer.promenade._prepare_clearance(city)
 	var junctions:RefCounted=renderer.road_junctions()
-	var inputs:Array=[road,profile.signature,city.districts,city.plants,renderer.promenade._clearance_signature,renderer.promenade.height_signature(city,road),junctions.signature(str(road.id))]
+	var inputs:Array=[road,profile.signature,_rev_districts_sig,_rev_plants_sig,_local_clearance_sig(city,road),renderer.promenade.height_signature(city,road),junctions.signature(rid)]
 	var input:int=hash(inputs)
-	if _cache_signatures.get(str(road.id))==input and _cache.has(str(road.id)):return _cache[str(road.id)]
-	_cache_signatures[str(road.id)]=input
+	_cache_mutex.lock()
+	var hit:bool=_cache_signatures.get(rid)==input and _cache.has(rid)
+	var hit_val:Dictionary=_cache[rid] if hit else {}
+	_cache_mutex.unlock()
+	if hit:return hit_val
 	var data:Dictionary={"notes":[],"water":[],"gateways":[],"gardens":[]}
+	var all_roundabouts: Array = _rev_roundabouts
+	var prev_era: String = _era(city, samples[0].xz) if not samples.is_empty() else "pastoral"
 	for i in range(1,samples.size()):
-		var from:String=_era(city,samples[i-1].xz);var to:String=_era(city,samples[i].xz)
+		var from:String=prev_era;var to:String=_era(city,samples[i].xz);prev_era=to
 		if from==to:continue
 		var low:float=samples[i-1].distance;var high:float=samples[i].distance
 		for step in range(12):
@@ -37,7 +124,7 @@ func prepare(renderer,road:Dictionary)->Dictionary:
 			if not bridge and not renderer.promenade._clear(city,road,point.at+normal*side*(float(road.width)*.5+.35),.20):clear=false
 		if not clear:continue
 		var busy:=false
-		for marker:Dictionary in city.Roundabouts.all(city.roads):
+		for marker:Dictionary in all_roundabouts:
 			if point.at.distance_to(marker.center)<float(marker.radius)+1.:busy=true
 		for other:Dictionary in city.roads:
 			if other.id==road.id:continue
@@ -48,7 +135,7 @@ func prepare(renderer,road:Dictionary)->Dictionary:
 		var length:float=samples[-1].distance;var arc:=1.6;var serial:=0
 		while arc<length-1.:
 			var point:=BridgePlan._point(samples,arc);var at:Vector2=point.at;var skip:bool=_era(city,at)!="modern_eco" or city.water_clearance(at)<=float(road.width)*.5+.6
-			for marker:Dictionary in city.Roundabouts.all(city.roads):
+			for marker:Dictionary in all_roundabouts:
 				if at.distance_to(marker.center)<float(marker.radius)+.7:skip=true
 			for tread:Dictionary in profile.treads:
 				if arc>=float(tread.s0)-.5 and arc<=float(tread.s1)+.5:skip=true
@@ -69,7 +156,10 @@ func prepare(renderer,road:Dictionary)->Dictionary:
 		for side:float in [-1.,1.]:
 			var garden:=_boundary_garden(renderer,road,gateway,side,data,furniture,junctions)
 			if not garden.is_empty():data.gardens.append(garden)
-	_cache[str(road.id)]=data
+	_cache_mutex.lock()
+	_cache_signatures[rid]=input
+	_cache[rid]=data
+	_cache_mutex.unlock()
 	return data
 func _boundary_garden(renderer,road:Dictionary,gateway:Dictionary,side:float,data:Dictionary,furniture:Array,junctions:RefCounted)->Dictionary:
 	var city:RefCounted=renderer.state;var stones:Array=[]
@@ -122,7 +212,21 @@ static func _seat(city:RefCounted,at:Vector2,radius:float)->Vector2:
 		var height:float=city.ground_height(at+offset);low=minf(low,height);high=maxf(high,height)
 	return Vector2(low,high)
 
-static func _era(city:RefCounted,at:Vector2)->String:return str(city.district_at(at).get("era_theme","pastoral"))
+func _era(city:RefCounted,at:Vector2)->String:
+	if not _rev_has_era or _rev_district_bounds.is_empty():
+		return "pastoral"
+	for idx in range(_rev_district_bounds.size() - 1, -1, -1):
+		var d: Dictionary = _rev_district_bounds[idx]
+		if not bool(d.valid): continue
+		if not Rect2(d.bounds).has_point(at): continue
+		if bool(d.auto):
+			for c: Vector2 in d.centers:
+				if at.distance_squared_to(c) < 1.44:
+					return str(d.theme)
+		else:
+			if city._water_stroke_distance(at, d.points) <= float(d.half_w):
+				return str(d.theme)
+	return "pastoral"
 func install(renderer,parent:Node3D,data:Dictionary)->void:
 	if data.notes.is_empty() and data.water.is_empty() and data.gateways.is_empty():return
 	var root:=Node3D.new();root.name="EraStreetDetails";root.set_meta("records",data);parent.add_child(root)

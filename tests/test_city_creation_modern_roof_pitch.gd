@@ -28,16 +28,18 @@ func run()->void:
 				for i in range(0,patch.vertices.size(),3):
 					var a:Vector3=patch.vertices[i];var b:Vector3=patch.vertices[i+1];var c:Vector3=patch.vertices[i+2];good=good and a.is_finite() and b.is_finite() and c.is_finite() and (b-a).cross(c-a).length_squared()>.0000000001;total+=3
 					if patch.part not in ["SedumPlant","EcoRoofGarden"]:high=maxf(high,maxf(a.y,maxf(b.y,c.y)))
-			check(result.ok and Pitch.active(city,h) and h.roof_pitch.version==3 and city.snapshot().schema==38 and h.cells==original.houses[0].cells and h.architecture==kind,"explicit new recipe preserves family/body/author cells "+kind+str(angle))
+			check(result.ok and Pitch.active(city,h) and h.roof_pitch.version==3 and city.snapshot().schema==maxi(int(original.schema),Pitch.MODERN_SCHEMA) and h.cells==original.houses[0].cells and h.architecture==kind,"explicit new recipe preserves family/body/author cells "+kind+str(angle))
 			check(good and total>0 and is_finite(high),"complete finite nondegenerate modern geometry including zero slope "+kind+str(angle));heights.append(high)
 			var cold:=State.new();check(cold.restore(city.snapshot()).ok and Pitch.patches(cold,cold.houses[0])==patches,"cold modern roof geometry exactly matches hot "+kind+str(angle))
 		check(heights[-1]>heights[0]+1.3 and city._undo.size()==depth+4,"roof genuinely rises while four gestures create four Undo steps "+kind);tops[kind]=heights
-		var file:=out+"/"+kind+".json";var cold:=State.new();check(city.save_city(file).ok and cold.load_city(file).ok and cold.houses==city.houses and Pitch.patches(cold,cold.houses[0])==Pitch.patches(city,city.houses[0]),"actual schema38 disk round trip "+kind)
+		var file:=out+"/"+kind+".json";var cold:=State.new();check(city.save_city(file).ok and cold.load_city(file).ok and cold.houses==city.houses and Pitch.patches(cold,cold.houses[0])==Pitch.patches(city,city.houses[0]),"actual modern roof disk round trip "+kind)
 		check(city.undo().ok and is_equal_approx(float(city.houses[0].roof_pitch.degrees),45.) and city.redo().ok and city.houses[0].roof_pitch.degrees==78.,"one Undo/Redo restores previous continuous slope "+kind)
 		city.set_house_roof_pitch("h1",null);check(city.houses==original.houses and not Pitch.active(city,city.houses[0]),"original exact author recipe restores "+kind)
-	var city:=fixture("pavilion");city.houses[0].roof_pitch={"version":1,"degrees":78.};var old:Dictionary=city.snapshot();check(not Pitch.active(city,city.houses[0]) and old.schema==35,"old dormant ordinary recipe on modern family stays dormant")
-	check(city.set_house_roof_pitch("h1",45.).ok and city.snapshot().schema==38 and city.undo().ok and city.houses==old.houses,"only explicit modern edit upgrades and Undo restores dormant older data")
-	city.redo();var invalid:Dictionary=city.snapshot();invalid.schema=37;check(not State.new().restore(invalid).ok,"schema37 rejects modern profile")
+	var city:=fixture("pavilion");city.houses[0].roof_pitch={"version":1,"degrees":78.};var old:Dictionary=city.snapshot()
+	old.erase("terrain_policy");old.schema=Pitch.SCHEMA;city=State.new()
+	check(city.restore(old).ok and city.snapshot()==old and not Pitch.active(city,city.houses[0]),"old dormant ordinary recipe roundtrips on modern family")
+	check(city.set_house_roof_pitch("h1",45.).ok and city.snapshot().schema==Pitch.MODERN_SCHEMA and city.undo().ok and city.houses==old.houses,"only explicit modern edit upgrades and Undo restores dormant older data")
+	city.redo();var invalid:Dictionary=city.snapshot();invalid.erase("terrain_policy");invalid.schema=Pitch.MODERN_SCHEMA-1;check(not State.new().restore(invalid).ok,"schema37 rejects modern profile")
 	invalid=city.snapshot();invalid.houses[0].roof_pitch.profile="round";check(not State.new().restore(invalid).ok,"modern version cannot masquerade as round profile")
 	city.set_house_era("h1","pastoral");check(not Pitch.active(city,city.houses[0]),"modern profile stays dormant after changing era")
 	var joined:=fixture("chalet");joined.add_cell("h1",0,1,0);joined.add_cell("h1",0,1,1);joined.set_house_roof_pitch("h1",45.);var plans:Array=[]

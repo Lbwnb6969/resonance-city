@@ -53,7 +53,7 @@ static func site(city:RefCounted,item:Dictionary,except_id:String="")->Dictionar
 	for p:Vector2 in samples:
 		if not city.WORLD_RECT.grow(-.2).has_point(p) or city.water_clearance(p)<.4:return city._fail("地标与入口需要完整的干燥用地")
 		var y:float=city.ground_height(p);low=minf(low,y);high=maxf(high,y)
-	if high-low>.18:return city._fail("地标底座需要平缓地面，请先整平台地")
+	if high-low>.55:return city._fail("地标底座需要较平缓的地面，请先轻整台地")
 	for house:Dictionary in city.houses:
 		if city.AmphitheaterPlan.occupies(city.AmphitheaterPlan.for_house(city,house),at,maxf(SIZES[item.blueprint].x,SIZES[item.blueprint].y)*.5):return city._fail("请避开水上舞台与桥头")
 		for cell:Dictionary in house.cells:
@@ -102,8 +102,8 @@ static func place(city:RefCounted,blueprint:String,at:Vector2,yaw:float=0.,movin
 static func remove(city:RefCounted,id:String)->Dictionary:
 	for i in range(city.placed_landmarks.size()):
 		if city.placed_landmarks[i].id!=id:continue
-		var before:Dictionary=city.snapshot();city.placed_landmarks.remove_at(i);city._commit(before,"回收传世地标")
-		return {"ok":true,"message":"实体已回收，永久蓝图保留"}
+		var before:Dictionary=city.snapshot();city.placed_landmarks.remove_at(i);city._commit(before,"暂收传世地标")
+		return {"ok":true,"message":"暂收地标（随时可再选址）"}
 	return city._fail("未找到这座传世地标")
 static func validate_fields(city:RefCounted,data:Dictionary)->Dictionary:
 	var items:Variant=data.get("placed_landmarks");var high:Variant=data.get("landmark_high_watermark");var next:Variant=data.get("next_landmark_id")

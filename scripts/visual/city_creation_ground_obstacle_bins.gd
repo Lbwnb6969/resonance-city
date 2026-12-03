@@ -31,6 +31,19 @@ func _segments(target:Dictionary,tag:String,points:Array,radius:float)->void:
 		var a:=Vector2(points[i-1][0],points[i-1][1]);var b:=Vector2(points[i][0],points[i][1])
 		_put(target,Rect2(a,Vector2.ZERO).expand(b).grow(radius),[tag,a,b,radius],1.)
 
+func shore_houses(city:RefCounted,entrances:Dictionary,reach:float)->Dictionary:
+	var result:Dictionary={}
+	for house:Dictionary in city.houses:
+		for cell:Dictionary in house.cells:
+			if int(cell.level)!=0:continue
+			var bounds:=Frame.bounds(Frame.footprint(house,cell,reach))
+			_put(result,bounds,["house",Frame.center(house,cell),cell.kind,Frame.yaw(house)])
+		var radius:=.95+reach
+		for entrance:Dictionary in entrances[str(house.get("id",str(house.origin)))]:
+			var door:Vector2=entrance.clearance_at
+			_put(result,Rect2(door-Vector2.ONE*radius,Vector2.ONE*radius*2.),["door",door])
+	return result
+
 func prepare(city:RefCounted,entrances:Dictionary)->void:
 	meadow={};masks={};entries=0
 	for plaza:Dictionary in preload("res://scripts/world/city_creation_plaza_loops.gd").plans(city):

@@ -85,6 +85,8 @@ func advance(owner:Node)->void:
 			Cues.retire(owner);Cues.install(owner,scheduled.data.get("short_cues",{}))
 			scheduled.data.started_clock=scheduled.boundary
 			owner.set_meta("authored_score",scheduled.data);owner._biome_mode=int(scheduled.data.document.harmony_mode)
+			var conductor:=owner.get_node_or_null("AudioConductor") if owner!=null else null
+			if conductor!=null:conductor.set_authored_active(scheduled.data,str(owner.get_meta("authored_score_stem","")))
 			for key:String in stems:owner._variation_active[key]=stems[key];owner._variation_pending.erase(key)
 			owner.remove_meta("chamber_role_key")
 		if clock<float(scheduled.boundary)+Transition.FADE:return

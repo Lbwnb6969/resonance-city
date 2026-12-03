@@ -1,6 +1,7 @@
 extends SceneTree
 const Fixture=preload("res://tools/fixtures/city_creation_space_contract_fixture.gd")
 const Civic=preload("res://tools/fixtures/city_creation_civic_contract_fixture.gd")
+const Shore=preload("res://tools/fixtures/city_creation_waterfront_contract_fixture.gd")
 const Geometry=preload("res://scripts/audio/city_creation_expression_geometry.gd")
 const Affinity=preload("res://scripts/audio/city_creation_music_affinity.gd")
 const Envelope=preload("res://scripts/audio/city_creation_affinity_envelope.gd")
@@ -30,6 +31,13 @@ func run()->void:
 	var other:=Geometry.new();sample(cold,other);check(other.records==g.records,"independent cold geometry matches")
 	check(city.add_water([Fixture.ORIGIN+Vector2(0,-2.5)] as Array[Vector2],2.,"pond").ok,"actual near water")
 	flow=sample(city,g);check(flow.flow>.55 and flow.flow_sources.has(city.waters[0].id),"near water geometry contributes stable identity")
+	var shore_fixture:=Shore.build()
+	var shore_city:RefCounted=shore_fixture.city
+	var frontage:=sample(shore_city,g)
+	check(shore_fixture.ok and frontage.flow>.55 and frontage.flow_sources.has("w1"),"a real open shore face can drive water response beyond the near-water radius")
+	check(shore_city.remove_road("r1").ok and sample(shore_city,g).flow==frontage.flow,"shore response does not need a public street")
+	check(shore_city.remove_water_at(Shore.ORIGIN+Vector2(2,6)).ok and sample(shore_city,g).flow==0.,"filling the pond withdraws the shore response")
+	check(shore_city.undo().ok and sample(shore_city,g).flow==frontage.flow,"Undo restores the actual shore response")
 	for f:Dictionary in Fixture.other_kinds():
 		if f.kind!="artisan":continue
 		var artisan:RefCounted=f.city

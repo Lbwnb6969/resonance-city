@@ -9,6 +9,10 @@ static func tiles(renderer,parent:Node3D,faces:Array,color:Color,coordinates:Pac
 	var key:="ancient_low_tiles/"+str(color)
 	if not renderer.materials.has(key):
 		var material:=ShaderMaterial.new();material.shader=preload("res://scripts/visual/shaders/creation_ancient_tiles.gdshader")
-		material.set_shader_parameter("roof_color",color);renderer.materials[key]=material
+		material.set_shader_parameter("roof_color",color)
+		var glaze: Texture2D = preload("res://scripts/visual/city_creation_artisan_textures.gd").get_texture("terracotta")
+		if glaze != null:
+			material.set_shader_parameter("use_roof_glaze", true);material.set_shader_parameter("roof_glaze_tex", glaze)
+		renderer.materials[key]=material
 	mesh.material_override=renderer.materials[key]
 	return mesh

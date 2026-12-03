@@ -66,7 +66,7 @@ func _run()->void:
 	demo.ledger.open_panel();_check(demo.ledger.body.text.contains("四方交响"),"real life ledger exposes the four-region reward");await _capture("four_regions_ledger");demo.ledger.close_panel()
 	root.size=Vector2i(1024,768)
 	for i in range(6):await process_frame
-	_check(demo.district_panel.get_global_rect().end.y<768. and demo.district_panel.get_global_rect().position.x>=0.,"long four-region district drawer remains scrollable within the small window")
+	_check(demo.ui_layer.get_node_or_null("Root/LegacyToolOptions")==null,"LegacyToolOptions removed in small window")
 	await _capture("four_regions_small_window")
 	await _edit(demo.state.set_house_palette(str(authored.homes[0]),2))
 	_check(demo.edit_budget_report().mode=="colors" and demo.state.regional_echo().tier==4,"appearance-only palette publication retains earned region qualification and the existing graph")

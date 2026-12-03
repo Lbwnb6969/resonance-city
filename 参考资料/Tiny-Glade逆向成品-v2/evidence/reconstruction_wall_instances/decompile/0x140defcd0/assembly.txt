@@ -1,0 +1,66 @@
+0000000140defcd0  56                       push     rsi
+0000000140defcd1  57                       push     rdi
+0000000140defcd2  53                       push     rbx
+0000000140defcd3  4881ec80000000           sub      rsp, 0x80
+0000000140defcda  4889d7                   mov      rdi, rdx
+0000000140defcdd  4889ce                   mov      rsi, rcx
+0000000140defce0  f30f104208               movss    xmm0, dword ptr [rdx + 8]
+0000000140defce5  f30f5905df7e1602         mulss    xmm0, dword ptr [rip + 0x2167edf]
+0000000140defced  f30f5ec2                 divss    xmm0, xmm2
+0000000140defcf1  e8ca2c0402               call     0x142e329c0 ; ceilf
+0000000140defcf6  f3480f2cc0               cvttss2si rax, xmm0
+0000000140defcfb  4889c1                   mov      rcx, rax
+0000000140defcfe  48c1f93f                 sar      rcx, 0x3f
+0000000140defd02  0f28c8                   movaps   xmm1, xmm0
+0000000140defd05  f30f5c0d1f720402         subss    xmm1, dword ptr [rip + 0x204721f]
+0000000140defd0d  f3480f2cd1               cvttss2si rdx, xmm1
+0000000140defd12  4821ca                   and      rdx, rcx
+0000000140defd15  4809c2                   or       rdx, rax
+0000000140defd18  31db                     xor      ebx, ebx
+0000000140defd1a  0f57c9                   xorps    xmm1, xmm1
+0000000140defd1d  0f2ec1                   ucomiss  xmm0, xmm1
+0000000140defd20  480f42d3                 cmovb    rdx, rbx
+0000000140defd24  0f2e0505720402           ucomiss  xmm0, dword ptr [rip + 0x2047205]
+0000000140defd2b  48c7c0ffffffff           mov      rax, 0xffffffffffffffff
+0000000140defd32  480f46c2                 cmovbe   rax, rdx
+0000000140defd36  4883f804                 cmp      rax, 4
+0000000140defd3a  b903000000               mov      ecx, 3
+0000000140defd3f  480f43c8                 cmovae   rcx, rax
+0000000140defd43  48897c2428               mov      qword ptr [rsp + 0x28], rdi
+0000000140defd48  48894c2430               mov      qword ptr [rsp + 0x30], rcx
+0000000140defd4d  48c744243800000000       mov      qword ptr [rsp + 0x38], 0
+0000000140defd56  48894c2440               mov      qword ptr [rsp + 0x40], rcx
+0000000140defd5b  488d7c2460               lea      rdi, [rsp + 0x60]
+0000000140defd60  488d542428               lea      rdx, [rsp + 0x28]
+0000000140defd65  4889f9                   mov      rcx, rdi
+0000000140defd68  e8a3b40401               call     0x141e3b210 ; _ZN98_$LT$alloc..vec..Vec$LT$T$GT$$u20$as$u20$alloc..vec..spec_from_iter..SpecFromIter$LT$T$C$I$GT$$GT$9from_iter17h4f8e15a44ee930c9E | alloc::vec::spec_from_iter::impl$0::from_iter<glam::f32::vec2::Vec2,core::iter::adapters::map::Map<core::ops::range::Range<usize>,utils::geometry::circle::impl$0::as_points2_ptcount::closure_env$0> >
+0000000140defd6d  488d4c2428               lea      rcx, [rsp + 0x28]
+0000000140defd72  4889fa                   mov      rdx, rdi
+0000000140defd75  4531c0                   xor      r8d, r8d
+0000000140defd78  e8130f29ff               call     0x140080c90 ; _ZN5utils5curve21Curve$LT$T$C$CSem$GT$19try_new_from_points17h18eddd6514be63e0E | _ZN5utils5curve21Curve$LT$T$C$CSem$GT$19try_new_from_points17h7040a5328b0448bbE
+0000000140defd7d  483b5c2428               cmp      rbx, qword ptr [rsp + 0x28]
+0000000140defd82  7031                     jo       0x140defdb5
+0000000140defd84  488b442458               mov      rax, qword ptr [rsp + 0x58]
+0000000140defd89  48894630                 mov      qword ptr [rsi + 0x30], rax
+0000000140defd8d  0f10442428               movups   xmm0, xmmword ptr [rsp + 0x28]
+0000000140defd92  0f104c2438               movups   xmm1, xmmword ptr [rsp + 0x38]
+0000000140defd97  0f10542448               movups   xmm2, xmmword ptr [rsp + 0x48]
+0000000140defd9c  0f115620                 movups   xmmword ptr [rsi + 0x20], xmm2
+0000000140defda0  0f114e10                 movups   xmmword ptr [rsi + 0x10], xmm1
+0000000140defda4  0f1106                   movups   xmmword ptr [rsi], xmm0
+0000000140defda7  4889f0                   mov      rax, rsi
+0000000140defdaa  4881c480000000           add      rsp, 0x80
+0000000140defdb1  5b                       pop      rbx
+0000000140defdb2  5f                       pop      rdi
+0000000140defdb3  5e                       pop      rsi
+0000000140defdb4  c3                       ret      
+0000000140defdb5  0f10442430               movups   xmm0, xmmword ptr [rsp + 0x30]
+0000000140defdba  0f29442460               movaps   xmmword ptr [rsp + 0x60], xmm0
+0000000140defdbf  488d0592fa4002           lea      rax, [rip + 0x240fa92]
+0000000140defdc6  4889442420               mov      qword ptr [rsp + 0x20], rax
+0000000140defdcb  488d0d36cd5f02           lea      rcx, [rip + 0x25fcd36] ; 'called `Result::unwrap()` on an `Err` valuecrates/utils/src/curve/mod.rs'
+0000000140defdd2  4c8d0d0fcd5f02           lea      r9, [rip + 0x25fcd0f]
+0000000140defdd9  4c8d442460               lea      r8, [rsp + 0x60]
+0000000140defdde  ba2b000000               mov      edx, 0x2b
+0000000140defde3  e88883fd01               call     0x142dc8170 ; core::result::unwrap_failed | _RNvNtCs8icZUrvfcq9_4core6result13unwrap_failed
+0000000140defde8  cc                       int3     

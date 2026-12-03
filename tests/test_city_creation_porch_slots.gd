@@ -37,15 +37,21 @@ func porch_geometry(house:Node3D)->void:
 	check(normals_correct,"merged ceramic, foliage, wooden crate and log faces retain matching outward normals and clockwise winding")
 func porch_history(out:String)->void:
 	var city:RefCounted=porch_fixture();var old:Dictionary=city.snapshot();var path:=out+"/work.json";check(city.save_city(path).ok,"original four-slot schema29 saves before porch adoption");var raw:=FileAccess.get_file_as_bytes(path)
-	check(city.set_house_architecture_variant("h1","flower_pots","porch").ok and city.snapshot().schema==30 and Choice.valid(city.houses[0].architecture_variant),"explicit fifth slot adopts strictly valid schema30")
+	var historic := old.duplicate(true)
+	historic.erase("terrain_policy")
+	historic.schema = Choice.TRIM_SCHEMA
+	var historical_city := Fixture.State.new()
+	check(historical_city.restore(historic).ok and historical_city.snapshot()==historic,"historical pre-slot schema restores and roundtrips exactly")
+	check(historical_city.set_house_architecture_variant("h1","flower_pots","porch").ok and historical_city.snapshot().schema==Choice.PORCH_SCHEMA,"historical source still advances to the slot minimum")
+	check(city.set_house_architecture_variant("h1","flower_pots","porch").ok and city.snapshot().schema==maxi(int(old.schema),Choice.PORCH_SCHEMA) and Choice.valid(city.houses[0].architecture_variant),"porch uses the required slot schema or retains the existing newer schema")
 	var saved:Dictionary=city.snapshot();var seed_value:int=Choice.record(city.houses[0],"porch").seed;var reader:=Fixture.State.new()
 	check(city.save_city(path).ok and reader.load_city(path).ok and reader.snapshot()==saved and FileAccess.get_file_as_bytes(out+"/废弃/城市存档/work.json.previous")==raw,"actual atomic save preserves original schema29 file and exact five-slot disk cold read")
 	var revision:int=city.revision;check(city.set_house_architecture_variant("h1","flower_pots","porch").no_op and city.revision==revision,"repeating porch choice writes no history")
 	check(city.set_house_architecture_variant("h1","firewood_crate","porch").ok and Choice.record(city.houses[0],"porch").seed==seed_value and city.undo().ok and city.houses==saved.houses and city.redo().ok,"porch choices preserve independent seed and native history")
-	check(city.restore(saved).ok and city.set_house_architecture_variant("h1","","porch").ok and city.snapshot().schema==29 and city.houses==old.houses,"original porch restores exact four-slot schema29 authorship")
+	check(city.restore(saved).ok and city.set_house_architecture_variant("h1","","porch").ok and city.snapshot().schema==old.schema and city.houses==old.houses,"clearing porch retains the original schema and earlier slot authorship")
 	var empty:Dictionary=reader.snapshot()
 	for schema:int in [25,27,28,29]:
-		var bad:Dictionary=saved.duplicate(true);bad.schema=schema;check(not reader.restore(bad).ok and reader.snapshot()==empty,"old schema cannot carry a fifth slot")
+		var bad:Dictionary=saved.duplicate(true);bad.schema=schema;bad.erase("terrain_policy");check(not reader.restore(bad).ok and reader.snapshot()==empty,"old schema cannot carry a fifth slot")
 	for change:Callable in [func(d):d.version=true,func(d):d.version=2,func(d):d.seed=true,func(d):d.seed=-1,func(d):d.seed=.5,func(d):d.seed=2147483648,func(d):d.prototype="tiled_street",func(d):d.id="missing",func(d):d.extra=0]:
 		var bad:Dictionary=saved.duplicate(true);change.call(bad.houses[0].architecture_variant.slots.porch);check(not reader.restore(bad).ok and reader.snapshot()==empty,"malformed porch data rejects atomically")
 	city.restore(saved);var brush=preload("res://scripts/world/city_creation_build_brush.gd");check(brush.sample(city,"h1").ok and city.add_house_stroke(Vector2(-21,-20),[{"x":0,"z":0,"level":0,"kind":"room"}]).ok and city.houses[-1].architecture_variant==city.houses[0].architecture_variant,"public appearance sampling carries all five independently versioned slots")

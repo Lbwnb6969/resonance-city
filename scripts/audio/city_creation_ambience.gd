@@ -24,6 +24,7 @@ var _forest_skips := 0
 var _muted := false
 var _foreground := false
 var _duck := 1.0
+var user_scale := 1.0
 var _rain_mix:=0.
 var _revision := -1
 var _timer := QUERY_INTERVAL
@@ -50,23 +51,43 @@ func setup(city: RefCounted) -> void:
 		player.volume_linear=0.0
 		add_child(player)
 		players[kind]=player
-	if FileAccess.file_exists(WATER_PATH) or ResourceLoader.exists(WATER_PATH):
-		# New local WAVs can be played before an editor import; exported games
-		# use the normal remapped resource path.
-		var water: AudioStreamWAV=AudioStreamWAV.load_from_file(WATER_PATH) if FileAccess.file_exists(WATER_PATH) else load(WATER_PATH)
-		if water!=null:
-			water=water.duplicate()
-			water.loop_mode=AudioStreamWAV.LOOP_FORWARD
-			water.loop_begin=0
-			water.loop_end=int(water.get_length()*water.mix_rate)
-			players.water.stream=water
-			peaks.water=_peak(water)
 	var forest := AudioStreamGenerator.new()
 	forest.mix_rate=PCM.RATE
 	forest.buffer_length=0.20
 	players.forest.stream=forest
 	_worker=Thread.new()
-	_worker.start(PCM.render.bind(players.water.stream==null))
+	_worker.start(_build_ambience_async)
+
+static func _build_ambience_async() -> Dictionary:
+	var loaded_water: AudioStreamWAV = null
+	var water_peak := -1.0
+	if FileAccess.file_exists(WATER_PATH) or ResourceLoader.exists(WATER_PATH):
+		var water: AudioStreamWAV = AudioStreamWAV.load_from_file(WATER_PATH) if FileAccess.file_exists(WATER_PATH) else load(WATER_PATH)
+		if water != null:
+			water = water.duplicate()
+			water.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			water.loop_begin = 0
+			water.loop_end = int(water.get_length() * water.mix_rate)
+			loaded_water = water
+			water_peak = _peak_static(water)
+	var rendered: Dictionary = PCM.render(loaded_water == null)
+	if loaded_water != null:
+		rendered["loaded_water"] = loaded_water
+		rendered["peaks"]["water"] = water_peak
+	return rendered
+
+static func _peak_static(stream: AudioStreamWAV) -> float:
+	var bytes := stream.data
+	var peak := 0.0
+	if stream.format == AudioStreamWAV.FORMAT_16_BITS:
+		for index in range(bytes.size() / 2):
+			peak = maxf(peak, absf(float(bytes.decode_s16(index * 2))) / 32768.0)
+	elif stream.format == AudioStreamWAV.FORMAT_8_BITS:
+		for value: int in bytes:
+			peak = maxf(peak, absf(float(value) - 128.0) / 128.0)
+	else:
+		peak = 1.0
+	return peak
 
 func set_visibility_source(source: Callable) -> void:
 	_visibility_source=source
@@ -98,6 +119,10 @@ func set_muted(value: bool) -> void:
 func set_foreground(value: bool) -> void:
 	_foreground=value
 	if value: _duck=0.5
+	_apply_gains()
+
+func set_user_scale(scale: float) -> void:
+	user_scale=clampf(scale,0.0,1.5)
 	_apply_gains()
 
 func _refresh_trees(visible: Dictionary) -> void:
@@ -140,6 +165,26 @@ func _query() -> void:
 	weights.insects=forest*([0.0,0.35,1.0][_light_phase])
 	if state.microclimate=="spring_breeze":weights.birds=minf(1.,weights.birds*1.25)
 	if state.microclimate=="sun_shower":weights.wind=maxf(.65,weights.wind)
+	# Biome-aware environmental flavoring (strictly bounded within [0, 1] before CAPS).
+	var biome_id:String=str(state.biome_seed.get("id","")) if state.biome_seed is Dictionary else ""
+	match biome_id:
+		"terraced_peaks":
+			weights.wind=clampf(weights.wind*1.18+0.08,0.0,1.0)
+		"misty_archipelago","coastal_bay":
+			if wet>0.0:weights.water=clampf(weights.water*1.22+0.06,0.0,1.0)
+			weights.wind=clampf(weights.wind*1.08,0.0,1.0)
+		"sylvan_sanctuary":
+			weights.birds=clampf(weights.birds*1.22+(0.12 if _light_phase==0 else 0.04 if _light_phase==1 else 0.0),0.0,1.0)
+			weights.insects=clampf(weights.insects*1.16+(0.08 if _light_phase==2 else 0.0),0.0,1.0)
+		"autumn_gorge":
+			weights.wind=clampf(weights.wind*1.16+0.06,0.0,1.0)
+		"starlight_nocturne":
+			weights.insects=clampf(weights.insects*1.18+(0.10 if _light_phase>=1 else 0.0),0.0,1.0)
+		"daily_resonance":
+			var prof:Dictionary=state.Biomes.profile(state.biome_seed)
+			if bool(prof.get("terraces",false)):weights.wind=clampf(weights.wind*1.12+0.04,0.0,1.0)
+			if bool(prof.get("islands",false)) and wet>0.0:weights.water=clampf(weights.water*1.15+0.04,0.0,1.0)
+			if bool(prof.get("forest",false)):weights.birds=clampf(weights.birds*1.15,0.0,1.0)
 	for kind: String in CAPS: targets[kind]=float(CAPS[kind])*float(weights[kind])
 	_queries+=1
 
@@ -150,7 +195,10 @@ func _process(delta: float) -> void:
 		_pcm=_worker.wait_to_finish()
 		_worker=null
 		peaks.merge(_pcm.peaks)
-		if players.water.stream==null: players.water.stream=_pcm.streams.water
+		if _pcm.has("loaded_water"):
+			players.water.stream = _pcm.loaded_water
+		elif players.water.stream == null:
+			players.water.stream = _pcm.streams.water
 		for player: AudioStreamPlayer in players.values():
 			if player.stream!=null: player.play()
 		_forest_playback=players.forest.get_stream_playback()
@@ -172,7 +220,8 @@ func _process(delta: float) -> void:
 	_frame_max_usec=maxi(_frame_max_usec,Time.get_ticks_usec()-began)
 
 func _apply_gains() -> void:
-	for kind: String in CAPS: gains[kind]=0.0 if _muted else float(_base_gains[kind])*_duck
+	var eff := clampf(user_scale, 0.0, 1.5)
+	for kind: String in CAPS: gains[kind]=0.0 if _muted else float(_base_gains[kind])*_duck*eff
 	players.water.volume_linear=gains.water
 	players.forest.volume_linear=float(gains.wind)+float(gains.birds)+float(gains.insects)
 
@@ -183,15 +232,21 @@ func _fill_forest() -> void:
 	var total := float(gains.wind)+float(gains.birds)+float(gains.insects)
 	var mix := Vector3(float(gains.wind),float(gains.birds),float(gains.insects))/maxf(total,0.000001)
 	var wind: PackedFloat32Array=_pcm.samples.wind
-	var rain:PackedFloat32Array=_pcm.samples.rain
+	var rain: PackedFloat32Array=_pcm.samples.rain
 	var birds: PackedFloat32Array=_pcm.samples.birds
 	var insects: PackedFloat32Array=_pcm.samples.insects
+	var sr: Dictionary=_pcm.get("samples_r",{})
+	var wind_r: PackedFloat32Array=sr.get("wind",wind)
+	var rain_r: PackedFloat32Array=sr.get("rain",rain)
+	var birds_r: PackedFloat32Array=sr.get("birds",birds)
+	var insects_r: PackedFloat32Array=sr.get("insects",insects)
 	var buffer := PackedVector2Array()
 	buffer.resize(count)
 	for index in range(count):
 		var frame := (_forest_frame+index)%wind.size()
-		var sample := lerpf(wind[frame],rain[frame],_rain_mix)*mix.x+birds[frame]*mix.y+insects[frame]*mix.z
-		buffer[index]=Vector2(sample,sample)
+		var sample_l := lerpf(wind[frame],rain[frame],_rain_mix)*mix.x+birds[frame]*mix.y+insects[frame]*mix.z
+		var sample_r := lerpf(wind_r[frame],rain_r[frame],_rain_mix)*mix.x+birds_r[frame]*mix.y+insects_r[frame]*mix.z
+		buffer[index]=Vector2(sample_l,sample_r)
 	_forest_playback.push_buffer(buffer)
 	_forest_frame=(_forest_frame+count)%wind.size()
 	_forest_frames_pushed+=count
@@ -207,7 +262,7 @@ func report() -> Dictionary:
 	return {"players":rows,"player_count":players.size(),"weights":weights.duplicate(),"gains":gains.duplicate(),"peaks":peaks.duplicate(),"targets":targets.duplicate(),"caps":CAPS.duplicate(),
 		"ready":_ready_pcm,"muted":_muted,"foreground":_foreground,"duck":_duck,"focus":_focus,"zoom":_zoom,"evening":_light_phase>=1,"night":_light_phase==2,"light_phase":_light_phase,
 		"theoretical_peak":bound,"maximum_gain_sum":0.030,"bird_insect_weight":float(weights.birds)+float(weights.insects),"queries":_queries,"cache_rebuilds":_cache_rebuilds,"water_samples":_water_samples,"visible_trees":_visible_trees,
-		"pcm":{"procedural":_pcm.get("source",""),"bytes":_pcm.get("bytes",0),"seconds":PCM.SECONDS,"water":WATER_PATH,"water_loaded":peaks.has("water")},"frame":{"count":_frame,"maximum_usec":_frame_max_usec},"forest_frames_pushed":_forest_frames_pushed,"forest_skips":_forest_skips,"authored_writes":0}
+		"pcm":{"procedural":_pcm.get("source",""),"bytes":_pcm.get("bytes",0),"seconds":PCM.SECONDS,"water":WATER_PATH,"water_loaded":peaks.has("water"),"stereo_forest":_pcm.has("samples_r")},"biome_id":str(state.biome_seed.get("id","")) if (state!=null and state.biome_seed is Dictionary) else "","frame":{"count":_frame,"maximum_usec":_frame_max_usec},"forest_frames_pushed":_forest_frames_pushed,"forest_skips":_forest_skips,"authored_writes":0}
 
 func _peak(stream: AudioStreamWAV) -> float:
 	var bytes := stream.data

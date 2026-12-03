@@ -20,6 +20,70 @@ var build_count := 0
 var phase_updates := 0
 var last_phase := "idle"
 var last_pluck: Dictionary = {}
+var _idle_glow: ShaderMaterial
+var _idle_arc: ShaderMaterial
+
+func _idle_glow_material() -> ShaderMaterial:
+	if _idle_glow == null:
+		_idle_glow = ShaderMaterial.new()
+		_idle_glow.shader = GlowShader
+		_idle_glow.set_shader_parameter("salon_pulse", 0.0)
+	return _idle_glow
+
+func _idle_arc_material() -> ShaderMaterial:
+	if _idle_arc == null:
+		_idle_arc = ShaderMaterial.new()
+		_idle_arc.shader = ArcShader
+		_idle_arc.set_shader_parameter("strength", 0.0)
+	return _idle_arc
+
+func ensure_rig_ready(id: String, row: Dictionary) -> void:
+	if not bool(row.get("_lazy_mat", false)): return
+	row["_lazy_mat"] = false
+	var rig: MeshInstance3D = row.mesh
+	var rarr: Array = row.get("_baked_resonance", [])
+	if rig.mesh == null:
+		var rmesh := ArrayMesh.new()
+		if not rarr.is_empty():
+			rmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rarr)
+		rig.mesh = rmesh
+	row.erase("_baked_resonance")
+	var rmat := ShaderMaterial.new()
+	rmat.shader = GlowShader
+	rmat.set_shader_parameter("salon_pulse", float(row.get("salon_pulse", 0.0)))
+	rmat.set_shader_parameter("harmony", float(row.get("harmony", 0.0)))
+	rmat.set_shader_parameter("house_phase", float(posmod(hash(id), 1000)) * 0.006283185)
+	rmat.set_shader_parameter("pluck_base_y", float(row.base_y))
+	rmat.set_shader_parameter("pluck_height", float(row.height))
+	rig.material_override = rmat
+	row["material"] = rmat
+
+func ensure_arc_ready(row: Dictionary) -> void:
+	if not bool(row.get("_lazy_arc", false)): return
+	row["_lazy_arc"] = false
+	var arc: MeshInstance3D = row.arc
+	var arc_mat := ShaderMaterial.new()
+	arc_mat.shader = ArcShader
+	arc_mat.set_shader_parameter("strength", 0.0)
+	arc.material_override = arc_mat
+	row["arc_material"] = arc_mat
+
+func set_harmony(id: String, amount: float) -> void:
+	if not rigs.has(id): return
+	var row: Dictionary = rigs[id]
+	if is_equal_approx(float(row.get("harmony", -1.0)), amount): return
+	row["harmony"] = amount
+	if amount <= 0.0 and bool(row.get("_lazy_mat", false)): return
+	ensure_rig_ready(id, row)
+	row.material.set_shader_parameter("harmony", amount)
+
+func set_salon_pulse(id: String, amount: float) -> void:
+	if not rigs.has(id): return
+	var row: Dictionary = rigs[id]
+	row["salon_pulse"] = amount
+	if amount <= 0.0 and bool(row.get("_lazy_mat", false)): return
+	ensure_rig_ready(id, row)
+	row.material.set_shader_parameter("salon_pulse", amount)
 
 func setup(parent: Node3D) -> void:
 	arc_mesh = _ribbon()
@@ -239,8 +303,14 @@ func _apply_pluck(id: String,row: Dictionary,report: Dictionary) -> void:
 	var duration := float(report.get("glow_duration",report.get("duration",0.0)))
 	var active := bool(report.get("glowing",report.get("audible",false))) and str(report.get("house_id",""))==id and is_finite(elapsed) and is_finite(duration) and duration>0.0 and elapsed>=0.0 and elapsed<duration
 	if not active and row.has("pluck_strength") and float(row.pluck_strength)==0.0: return
+	if not active and bool(row.get("_lazy_mat", false)):
+		row.pluck_strength = 0.0
+		row.pluck_progress = 0.0
+		row.pluck_serial = 0
+		return
 	var progress := clampf(elapsed/maxf(duration,0.001),0.0,1.0) if active else 0.0
 	var strength := sin(PI*progress)*0.92 if active else 0.0
+	ensure_rig_ready(id, row)
 	var material: ShaderMaterial = row.material
 	material.set_shader_parameter("pluck_strength",strength)
 	material.set_shader_parameter("pluck_progress",progress)
@@ -294,18 +364,23 @@ func update(snapshot: Dictionary) -> void:
 		if audible and finale and (chorus.has(id) or id == venue_id): weight = maxf(weight,0.93)
 		var glow := clampf(float(afterglow.get(id,0.0))/4.0,0.0,1.0)
 		var ready := festival_ready.has(id)
-		var material: ShaderMaterial = row.material
 		var night_glow: float=(0.35 if night else .14 if dusk else 0.0)*(1.28 if int(row.get("level_tier",1))>=2 else 1.0)
-		material.set_shader_parameter("night_glow",night_glow)
-		material.set_shader_parameter("clock_sec",clock)
-		material.set_shader_parameter("beat_pulse",pulse)
-		material.set_shader_parameter("response",weight)
-		material.set_shader_parameter("lead",lead)
-		material.set_shader_parameter("afterglow",glow)
-		material.set_shader_parameter("finale_glow",float(snapshot.get("finale_glow",0.)))
-		material.set_shader_parameter("festival_ready",1.0 if ready else 0.0)
 		_apply_pluck(id,row,last_pluck)
-		row.mesh.visible = float(material.get_shader_parameter("salon_pulse"))>0. or weight > 0.0 or glow > 0.0 or ready or float(row.pluck_strength)>0.0 or night_glow>0.0 or float(row.get("harmony",0.0))>0.0
+		var wants_visible: bool = float(row.get("salon_pulse", 0.0)) > 0.0 or weight > 0.0 or glow > 0.0 or ready or float(row.get("pluck_strength", 0.0)) > 0.0 or night_glow > 0.0 or float(row.get("harmony", 0.0)) > 0.0
+		if not wants_visible and bool(row.get("_lazy_mat", false)):
+			row.mesh.visible = false
+		else:
+			ensure_rig_ready(id, row)
+			var material: ShaderMaterial = row.material
+			material.set_shader_parameter("night_glow",night_glow)
+			material.set_shader_parameter("clock_sec",clock)
+			material.set_shader_parameter("beat_pulse",pulse)
+			material.set_shader_parameter("response",weight)
+			material.set_shader_parameter("lead",lead)
+			material.set_shader_parameter("afterglow",glow)
+			material.set_shader_parameter("finale_glow",float(snapshot.get("finale_glow",0.)))
+			material.set_shader_parameter("festival_ready",1.0 if ready else 0.0)
+			row.mesh.visible = float(material.get_shader_parameter("salon_pulse"))>0. or wants_visible
 		row.pivot.scale.y = 1.0 if row.fixed_window_geometry else 1.0+0.02*pulse*lead
 		row.weight = weight
 		row.afterglow = glow
@@ -317,7 +392,8 @@ func update(snapshot: Dictionary) -> void:
 		row.tower_response = tower_response
 		row.reply_response=reply_response
 		row.arc.visible = false
-		row.arc_material.set_shader_parameter("strength",0.0)
+		if not bool(row.get("_lazy_arc", false)):
+			row.arc_material.set_shader_parameter("strength",0.0)
 	if audible and (playing or reply_audible):
 		var links: Array=snapshot.get("resonance_arcs",[]).duplicate()
 		if reply_audible and str(reply.get("phase",""))=="answer":
@@ -327,6 +403,7 @@ func update(snapshot: Dictionary) -> void:
 			var to_id := str(link.get("to_id",""))
 			if from_id == to_id or not rigs.has(from_id) or not rigs.has(to_id): continue
 			var row: Dictionary = rigs[to_id]
+			ensure_arc_ready(row)
 			row.arc_material.set_shader_parameter("from_at",rigs[from_id].anchor)
 			row.arc_material.set_shader_parameter("to_at",row.anchor)
 			row.arc_material.set_shader_parameter("strength",clampf(float(link.get("strength",1.0)),0.0,1.0))
@@ -344,6 +421,8 @@ func diagnostics() -> Dictionary:
 	var houses := {}
 	for id: String in rigs:
 		var row: Dictionary = rigs[id]
+		ensure_rig_ready(id, row)
+		ensure_arc_ready(row)
 		houses[id] = {"weight":row.weight,"lead":row.get("lead",0.0),"chorus":row.get("chorus",false),"ambient":row.get("ambient",false),"wake":row.get("wake",false),"afterglow":row.afterglow,"festival_ready":row.get("festival_ready",false),"rig_id":row.mesh.get_instance_id(),"node_id":row.mesh.get_instance_id(),"material_id":row.material.get_instance_id(),"mesh_id":row.mesh.mesh.get_instance_id(),"pivot_id":row.pivot.get_instance_id(),"arc_id":row.arc.get_instance_id(),"arc_active":row.arc.visible,"arc_target":id if row.arc.visible else "","pivot_scale_y":row.pivot.scale.y,"windows":row.mesh.get_meta("windows",[]).size(),"lanterns":row.mesh.get_meta("lanterns",0),"garlands":row.mesh.get_meta("garlands",0),"tower_bells":row.mesh.get_meta("tower_bells",0),"tower_response":row.get("tower_response",0.0),"reply_response":row.get("reply_response",0.0)}
 		houses[id]["pluck_strength"] = row.get("pluck_strength",0.0)
 		houses[id]["pluck_progress"] = row.get("pluck_progress",0.0)

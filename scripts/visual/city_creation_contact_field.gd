@@ -22,6 +22,11 @@ var records: Dictionary = {}
 var stats: Dictionary = {}
 var changed := false
 var _bins: Dictionary = {}
+var _bin_grid: Array = []
+var _bin_ox := 0
+var _bin_oy := 0
+var _bin_cols := 0
+var _bin_rows := 0
 
 func copy_cpu_from(source: RefCounted) -> void:
 	# Records never mutate after creation. Packed arrays are reference values in
@@ -34,32 +39,170 @@ func prepare(city: RefCounted) -> void:
 	var started := Time.get_ticks_usec()
 	var current := _records(city)
 	var dirty := {}
-	if pixels.is_empty():
+	var cold_init := pixels.is_empty()
+	if cold_init:
 		pixels.resize(WIDTH*HEIGHT*4)
 		pixels.fill(255)
-		for y in range(TILE_ROWS):
-			for x in range(TILE_COLUMNS): dirty[Vector2i(x,y)] = true
+		# Untouched tiles remain 255 (exact distance >= RANGE); only rasterize occupied tiles.
+		for record: Array in current.values():
+			_mark_tiles(record, dirty)
 	else:
 		for key: String in records:
 			if records[key] != current.get(key): _mark_tiles(records[key],dirty)
 		for key: String in current:
 			if current[key] != records.get(key): _mark_tiles(current[key],dirty)
 	records = current
-	changed = not dirty.is_empty()
+	changed = cold_init or not dirty.is_empty()
 	var recomputed := 0
-	if changed:
+	if not dirty.is_empty():
 		_rebuild_bins()
-		for tile: Vector2i in dirty:
-			for y in range(tile.y*TILE_SIZE,mini(HEIGHT,(tile.y+1)*TILE_SIZE)):
-				for x in range(tile.x*TILE_SIZE,mini(WIDTH,(tile.x+1)*TILE_SIZE)):
-					var at := pixel_world(Vector2i(x,y))
-					var value := exact_at(at)
-					var offset := (y*WIDTH+x)*4
-					pixels[offset] = clampi(roundi(value.x*255.0),0,255)
-					pixels[offset+1] = clampi(roundi(value.y*255.0),0,255)
-					pixels[offset+2] = clampi(roundi(value.z*255.0),0,255)
-					recomputed += 1
+		var ox := FIELD_RECT.position.x
+		var oy := FIELD_RECT.position.y
+		var psx := PIXEL_SIZE.x
+		var psy := PIXEL_SIZE.y
+		var box_ox := _bin_ox
+		var box_oy := _bin_oy
+		var bcols := _bin_cols
+		var brows := _bin_rows
+		var bgrid := _bin_grid
+		var tile_list: Array = dirty.keys()
+		if tile_list.size() >= 8:
+			var tile_bufs: Array = []
+			tile_bufs.resize(tile_list.size())
+			var tile_fn := func(ti: int) -> void:
+				var tile: Vector2i = tile_list[ti]
+				var y0 := tile.y * TILE_SIZE
+				var y1 := mini(HEIGHT, y0 + TILE_SIZE)
+				var x0 := tile.x * TILE_SIZE
+				var x1 := mini(WIDTH, x0 + TILE_SIZE)
+				var tw := x1 - x0
+				var th := y1 - y0
+				var tbuf := PackedByteArray()
+				tbuf.resize(tw * th * 4)
+				var t_off := 0
+				for y in range(y0, y1):
+					var wy := oy + (float(y) + 0.5) * psy
+					var by := floori(wy / BIN_SIZE) - box_oy
+					var row_base := by * bcols if (by >= 0 and by < brows) else -1
+					for x in range(x0, x1):
+						var wx := ox + (float(x) + 0.5) * psx
+						var bin_rows: Variant = null
+						if row_base >= 0:
+							var bx := floori(wx / BIN_SIZE) - box_ox
+							if bx >= 0 and bx < bcols:
+								bin_rows = bgrid[row_base + bx]
+						if bin_rows == null:
+							tbuf[t_off] = 255; tbuf[t_off + 1] = 255; tbuf[t_off + 2] = 255; tbuf[t_off + 3] = 255
+						else:
+							var vx := RANGE; var vy := RANGE; var vz := RANGE
+							for record: Array in bin_rows:
+								var kind := int(record[0])
+								var distance: float
+								if kind == 0:
+									var dx := maxf(maxf(float(record[1]) - wx, wx - float(record[3])), 0.0)
+									var dy := maxf(maxf(float(record[2]) - wy, wy - float(record[4])), 0.0)
+									distance = sqrt(dx * dx + dy * dy)
+									if distance < vx: vx = distance
+								elif kind == 3:
+									distance = Frame.distance(record[1], Vector2(wx, wy))
+									if distance < vx: vx = distance
+								elif kind == 4:
+									distance = _polygon_distance(Vector2(wx, wy), record[1])
+									if distance < vy: vy = distance
+								else:
+									var dx := wx - float(record[1]); var dy := wy - float(record[2])
+									var len2: float = float(record[6])
+									if len2 > 0.000001:
+										var abx := float(record[4]); var aby := float(record[5])
+										var t := clampf((dx * abx + dy * aby) / len2, 0.0, 1.0)
+										dx -= abx * t; dy -= aby * t
+									distance = maxf(0.0, sqrt(dx * dx + dy * dy) - float(record[3]))
+									if kind == 1:
+										if distance < vy: vy = distance
+									elif distance < vz: vz = distance
+							tbuf[t_off] = clampi(roundi(vx / RANGE * 255.0), 0, 255)
+							tbuf[t_off + 1] = clampi(roundi(vy / RANGE * 255.0), 0, 255)
+							tbuf[t_off + 2] = clampi(roundi(vz / RANGE * 255.0), 0, 255)
+							tbuf[t_off + 3] = 255
+						t_off += 4
+				tile_bufs[ti] = tbuf
+			var gid := WorkerThreadPool.add_group_task(tile_fn, tile_list.size(), 4, true, "ContactFieldTiles")
+			WorkerThreadPool.wait_for_group_task_completion(gid)
+			for ti in range(tile_list.size()):
+				var tile: Vector2i = tile_list[ti]
+				var y0 := tile.y * TILE_SIZE
+				var y1 := mini(HEIGHT, y0 + TILE_SIZE)
+				var x0 := tile.x * TILE_SIZE
+				var x1 := mini(WIDTH, x0 + TILE_SIZE)
+				var tw := x1 - x0
+				var tbuf: PackedByteArray = tile_bufs[ti]
+				var t_off := 0
+				for y in range(y0, y1):
+					var dst := (y * WIDTH + x0) * 4
+					for bi in range(tw * 4):
+						pixels[dst + bi] = tbuf[t_off + bi]
+					t_off += tw * 4
+				recomputed += tw * (y1 - y0)
+		else:
+			for tile: Vector2i in tile_list:
+				var y0 := tile.y * TILE_SIZE
+				var y1 := mini(HEIGHT, y0 + TILE_SIZE)
+				var x0 := tile.x * TILE_SIZE
+				var x1 := mini(WIDTH, x0 + TILE_SIZE)
+				for y in range(y0, y1):
+					var wy := oy + (float(y) + 0.5) * psy
+					var by := floori(wy / BIN_SIZE) - box_oy
+					var row_base := by * bcols if (by >= 0 and by < brows) else -1
+					var row_off := y * WIDTH
+					for x in range(x0, x1):
+						var wx := ox + (float(x) + 0.5) * psx
+						var offset := (row_off + x) * 4
+						var bin_rows: Variant = null
+						if row_base >= 0:
+							var bx := floori(wx / BIN_SIZE) - box_ox
+							if bx >= 0 and bx < bcols:
+								bin_rows = bgrid[row_base + bx]
+						if bin_rows == null:
+							pixels[offset] = 255
+							pixels[offset + 1] = 255
+							pixels[offset + 2] = 255
+						else:
+							var vx := RANGE
+							var vy := RANGE
+							var vz := RANGE
+							for record: Array in bin_rows:
+								var kind := int(record[0])
+								var distance: float
+								if kind == 0:
+									var dx := maxf(maxf(float(record[1]) - wx, wx - float(record[3])), 0.0)
+									var dy := maxf(maxf(float(record[2]) - wy, wy - float(record[4])), 0.0)
+									distance = sqrt(dx * dx + dy * dy)
+									if distance < vx: vx = distance
+								elif kind == 3:
+									distance = Frame.distance(record[1], Vector2(wx, wy))
+									if distance < vx: vx = distance
+								elif kind == 4:
+									distance = _polygon_distance(Vector2(wx, wy), record[1])
+									if distance < vy: vy = distance
+								else:
+									var dx := wx - float(record[1])
+									var dy := wy - float(record[2])
+									var len2: float = float(record[6])
+									if len2 > 0.000001:
+										var abx := float(record[4]); var aby := float(record[5])
+										var t := clampf((dx * abx + dy * aby) / len2, 0.0, 1.0)
+										dx -= abx * t; dy -= aby * t
+									distance = maxf(0.0, sqrt(dx * dx + dy * dy) - float(record[3]))
+									if kind == 1:
+										if distance < vy: vy = distance
+									else:
+										if distance < vz: vz = distance
+							pixels[offset] = clampi(roundi(vx / RANGE * 255.0), 0, 255)
+							pixels[offset + 1] = clampi(roundi(vy / RANGE * 255.0), 0, 255)
+							pixels[offset + 2] = clampi(roundi(vz / RANGE * 255.0), 0, 255)
+						recomputed += 1
 		_bins.clear()
+		_bin_grid.clear()
 	var regions:Array[Rect2i]=[]
 	for tile:Vector2i in dirty:regions.append(Rect2i(tile*16,Vector2i(16,16)))
 	tiled.prepare(Image.create_from_data(WIDTH,HEIGHT,false,Image.FORMAT_RGBA8,pixels),regions)
@@ -146,34 +289,87 @@ func _mark_tiles(record: Array, dirty: Dictionary) -> void:
 
 func _rebuild_bins() -> void:
 	_bins.clear()
+	_bin_ox = floori(FIELD_RECT.position.x / BIN_SIZE)
+	_bin_oy = floori(FIELD_RECT.position.y / BIN_SIZE)
+	var hi_x := floori(FIELD_RECT.end.x / BIN_SIZE)
+	var hi_y := floori(FIELD_RECT.end.y / BIN_SIZE)
+	_bin_cols = hi_x - _bin_ox + 1
+	_bin_rows = hi_y - _bin_oy + 1
+	_bin_grid.clear()
+	_bin_grid.resize(_bin_cols * _bin_rows)
 	for record: Array in records.values():
 		var bounds := _bounds(record).intersection(FIELD_RECT)
 		if not bounds.has_area(): continue
-		var lo := Vector2i((bounds.position/BIN_SIZE).floor())
-		var hi := Vector2i((bounds.end/BIN_SIZE).floor())
-		for y in range(lo.y,hi.y+1):
-			for x in range(lo.x,hi.x+1):
-				var key := Vector2i(x,y)
-				if not _bins.has(key): _bins[key] = []
-				_bins[key].append(record)
-
-func exact_at(at: Vector2) -> Vector3:
-	var value := Vector3.ONE*RANGE
-	for record: Array in _bins.get(Vector2i((at/BIN_SIZE).floor()),[]):
-		var distance: float
+		var packed: Array
 		var channel := int(record[0])
 		if channel == 0:
-			distance=Frame.distance(record[1],at)
-		elif record.size()==2:
-			distance = _polygon_distance(at,record[1])
+			var box: Variant = record[1]
+			if box is Rect2:
+				var r: Rect2 = box
+				packed = [0, r.position.x, r.position.y, r.end.x, r.end.y]
+			else:
+				packed = [3, box]
+		elif record.size() == 2:
+			packed = [4, record[1]]
 		else:
 			var a: Vector2 = record[1]
 			var b: Vector2 = record[2]
-			var delta := b-a
-			var length_squared := delta.length_squared()
-			var t := clampf((at-a).dot(delta)/length_squared,0.0,1.0) if length_squared > 0.000001 else 0.0
-			distance = maxf(0.0,at.distance_to(a+delta*t)-float(record[3]))
-		value[channel] = minf(value[channel],distance)
+			var ab := b - a
+			packed = [channel, a.x, a.y, float(record[3]), ab.x, ab.y, ab.length_squared()]
+		var lo_x := maxi(0, floori(bounds.position.x / BIN_SIZE) - _bin_ox)
+		var lo_y := maxi(0, floori(bounds.position.y / BIN_SIZE) - _bin_oy)
+		var b_hi_x := mini(_bin_cols - 1, floori(bounds.end.x / BIN_SIZE) - _bin_ox)
+		var b_hi_y := mini(_bin_rows - 1, floori(bounds.end.y / BIN_SIZE) - _bin_oy)
+		for y in range(lo_y, b_hi_y + 1):
+			var row_base := y * _bin_cols
+			for x in range(lo_x, b_hi_x + 1):
+				var idx := row_base + x
+				var bucket: Variant = _bin_grid[idx]
+				if bucket == null:
+					bucket = []
+					_bin_grid[idx] = bucket
+				bucket.append(packed)
+
+func exact_at(at: Vector2) -> Vector3:
+	if _bin_grid.is_empty() and not records.is_empty():
+		_rebuild_bins()
+	var value := Vector3.ONE*RANGE
+	var bx := floori(at.x / BIN_SIZE) - _bin_ox
+	var by := floori(at.y / BIN_SIZE) - _bin_oy
+	if bx < 0 or bx >= _bin_cols or by < 0 or by >= _bin_rows:
+		return value / RANGE
+	var rows: Variant = _bin_grid[by * _bin_cols + bx]
+	if rows == null:
+		return value / RANGE
+	var wx := at.x
+	var wy := at.y
+	for record: Array in rows:
+		var kind := int(record[0])
+		var distance: float
+		if kind == 0:
+			var dx := maxf(maxf(float(record[1]) - wx, wx - float(record[3])), 0.0)
+			var dy := maxf(maxf(float(record[2]) - wy, wy - float(record[4])), 0.0)
+			distance = sqrt(dx * dx + dy * dy)
+			if distance < value.x: value.x = distance
+		elif kind == 3:
+			distance = Frame.distance(record[1], at)
+			if distance < value.x: value.x = distance
+		elif kind == 4:
+			distance = _polygon_distance(at, record[1])
+			if distance < value.y: value.y = distance
+		else:
+			var dx := wx - float(record[1])
+			var dy := wy - float(record[2])
+			var len2: float = float(record[6])
+			if len2 > 0.000001:
+				var abx := float(record[4]); var aby := float(record[5])
+				var t := clampf((dx * abx + dy * aby) / len2, 0.0, 1.0)
+				dx -= abx * t; dy -= aby * t
+			distance = maxf(0.0, sqrt(dx * dx + dy * dy) - float(record[3]))
+			if kind == 1:
+				if distance < value.y: value.y = distance
+			else:
+				if distance < value.z: value.z = distance
 	return value/RANGE
 
 func _polygon_distance(at: Vector2, polygon: PackedVector2Array) -> float:

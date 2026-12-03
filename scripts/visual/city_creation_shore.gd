@@ -8,6 +8,7 @@ const DetailLod=preload("res://scripts/visual/city_creation_detail_lod.gd")
 const State := preload("res://scripts/world/city_creation_state.gd")
 const GrassMask := preload("res://scripts/visual/city_creation_grass_mask.gd")
 const Frontage := preload("res://scripts/world/city_creation_frontage.gd")
+const ObstacleBins := preload("res://scripts/visual/city_creation_ground_obstacle_bins.gd")
 const BLOCK_SIZE := 8.0
 const SPACING := 0.6
 const CLUSTER_GRID := 2.4
@@ -33,6 +34,7 @@ var _query_masks: Dictionary = {}
 var _query_fingerprints: Dictionary = {}
 var _entrance_cache: Dictionary = {}
 var _current_entrances: Dictionary = {}
+var _current_house_rows: Variant = null
 
 func setup(city_state: RefCounted) -> void:
 	state = city_state
@@ -48,13 +50,19 @@ func rebuild(shared_masks: Dictionary = {}) -> void:
 		return
 	_geometry = geometry
 	_current_entrances = _entrances_by_house()
+	_current_house_rows = ObstacleBins.new().shore_houses(state,_current_entrances,CLUSTER_REACH+.105)
 	for z in range(floori(LAND_RECT.position.y / BLOCK_SIZE), ceili(LAND_RECT.end.y / BLOCK_SIZE)):
 		for x in range(floori(LAND_RECT.position.x / BLOCK_SIZE), ceili(LAND_RECT.end.x / BLOCK_SIZE)):
 			var block := Vector2i(x, z)
-			var obstacle_signature := hash(_local_obstacles(block, _current_entrances))
-			var height_bounds := Rect2(Vector2(block)*BLOCK_SIZE,Vector2.ONE*BLOCK_SIZE).grow(1.0)
-			var height_signature: int = state._ground_terrain.region_signature(height_bounds)
-			var signature := hash([obstacle_signature,height_signature])
+			var has_candidates := not _dry_candidates(block).is_empty()
+			var obstacle_signature := 0
+			var signature := -2
+			if has_candidates:
+				obstacle_signature = hash(_local_obstacles(block, _current_entrances, _current_house_rows))
+				var height_bounds := Rect2(Vector2(block)*BLOCK_SIZE,Vector2.ONE*BLOCK_SIZE).grow(1.0)
+				var height_signature: int = state._ground_terrain.region_signature(height_bounds)
+				signature = hash([obstacle_signature,height_signature])
+			elif not fingerprints.has(block): continue
 			if fingerprints.get(block, -1) == signature:
 				continue
 			fingerprints[block] = signature
@@ -64,8 +72,7 @@ func rebuild(shared_masks: Dictionary = {}) -> void:
 				old.queue_free()
 				blocks.erase(block)
 			counts.erase(block)
-			var mask := _mask(block, shared_masks, obstacle_signature)
-			var records := _candidates(block, mask, shared_masks)
+			var records := _candidates(block, _mask(block, shared_masks, obstacle_signature), shared_masks) if has_candidates else []
 			var root: Node3D
 			if not record_only:
 				root = Node3D.new()
@@ -121,7 +128,7 @@ func set_view_scale(zoom: float) -> void:
 
 func _mask(block: Vector2i, shared_masks: Dictionary, signature: int = -1) -> GrassMask:
 	if shared_masks.has(block): return shared_masks[block]
-	if signature == -1: signature = hash(_local_obstacles(block, _current_entrances))
+	if signature == -1: signature = hash(_local_obstacles(block, _current_entrances, _current_house_rows))
 	var mask: GrassMask
 	if _query_fingerprints.get(block, -1) == signature: mask = _query_masks[block]
 	else:
@@ -369,6 +376,8 @@ func _visible(mask: GrassMask, at: Vector2) -> bool:
 	return true
 
 func _entrances_by_house() -> Dictionary:
+	# Detached rebuilds already carry the current structural frontage records.
+	if state.has_meta("prepared_frontages"): return state.get_meta("prepared_frontages")
 	var result := {}
 	var roads: Array = state.get("roads")
 	var road_rows: Array = []
@@ -388,24 +397,12 @@ func _entrances_by_house() -> Dictionary:
 		if not result.has(id): _entrance_cache.erase(id)
 	return result
 
-func _local_obstacles(block: Vector2i, entrances_by_house: Dictionary = {}) -> Array:
+func _local_obstacles(block: Vector2i, entrances_by_house: Dictionary = {}, house_rows: Variant = null) -> Array:
 	var rect := Rect2(Vector2(block) * BLOCK_SIZE, Vector2.ONE * BLOCK_SIZE)
-	var rows: Array = []
-	if entrances_by_house.is_empty(): entrances_by_house = _entrances_by_house()
-	for house: Dictionary in state.get("houses"):
-		var origin := Vector2(float(house.origin[0]), float(house.origin[1]))
-		for cell: Dictionary in house.cells:
-			if int(cell.level) != 0: continue
-			var at := origin + Vector2(float(cell.x), float(cell.z)) * State.CELL_UNIT
-			var footprint:Variant=Frame.footprint(house,cell,CLUSTER_REACH+.105)
-			if not rect.intersects(Frame.bounds(footprint),true):continue
-			rows.append(["house",Frame.center(house,cell),cell.kind,Frame.yaw(house)])
-		var entrances: Array = entrances_by_house[str(house.get("id", str(house.origin)))]
-		for entrance: Dictionary in entrances:
-			var door: Vector2 = entrance.clearance_at
-			var reach := 0.95+CLUSTER_REACH+0.105
-			if rect.intersects(Rect2(door - Vector2.ONE * reach, Vector2.ONE * reach*2), true):
-				rows.append(["door", door])
+	if house_rows==null:
+		if entrances_by_house.is_empty(): entrances_by_house = _entrances_by_house()
+		house_rows = ObstacleBins.new().shore_houses(state,entrances_by_house,CLUSTER_REACH+.105)
+	var rows: Array = house_rows.get(block,[]).duplicate()
 	for road: Dictionary in state.get("roads"):
 		_collect(rows, rect, "road", road.points, float(road.width) * 0.5 + 0.45+CLUSTER_REACH+0.105)
 	for water: Dictionary in state.get("waters"):
@@ -468,23 +465,23 @@ func _mesh(part: String) -> Mesh:
 	else:
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for blade in range(4 if part == "grass" else 3):
+		for blade in range(4):
 			var angle := float(blade) * 2.39996
 			var axis := Vector3(cos(angle), 0, sin(angle))
 			var side := Vector3(-sin(angle), 0, cos(angle))
 			var base := axis * 0.035
-			var height := (0.22 + float(blade % 3) * 0.035) if part == "grass" else (0.36 + float(blade) * 0.065)
+			var height := (0.24 + float(blade % 3) * 0.038) if part == "grass" else (0.42 + float(blade) * 0.075)
 			var bend := base + axis * 0.11 + Vector3.UP * height * 0.6
-			var tip := base + axis * (0.23 if part == "grass" else 0.13) + Vector3.UP * height
-			var width := 0.045 if part == "grass" else 0.018
+			var tip := base + axis * (0.23 if part == "grass" else 0.14) + Vector3.UP * height
+			var width := 0.045 if part == "grass" else 0.020
 			_triangle(surface, base - side * width, base + side * width, bend + side * width)
 			_triangle(surface, base - side * width, bend + side * width, bend - side * width)
 			_triangle(surface, bend - side * width, bend + side * width, tip)
 			if part == "reed":
 				var leaf := base + Vector3.UP * height * 0.46
-				_triangle(surface, leaf, leaf + axis * 0.21 + side * 0.045 + Vector3.UP * 0.11, leaf + axis * 0.32 + Vector3.UP * 0.07)
-				_triangle(surface, leaf, leaf + axis * 0.32 + Vector3.UP * 0.07, leaf + axis * 0.21 - side * 0.045 + Vector3.UP * 0.11)
-				_triangle(surface, tip - side * 0.023 - Vector3.UP * 0.07, tip + side * 0.023 - Vector3.UP * 0.07, tip + Vector3.UP * 0.065)
+				_triangle(surface, leaf, leaf + axis * 0.22 + side * 0.048 + Vector3.UP * 0.12, leaf + axis * 0.34 + Vector3.UP * 0.08)
+				_triangle(surface, leaf, leaf + axis * 0.34 + Vector3.UP * 0.08, leaf + axis * 0.22 - side * 0.048 + Vector3.UP * 0.12)
+				_triangle(surface, tip - side * 0.028 - Vector3.UP * 0.08, tip + side * 0.028 - Vector3.UP * 0.08, tip + Vector3.UP * 0.075)
 		surface.index()
 		mesh = surface.commit()
 	meshes[part] = mesh
@@ -502,7 +499,7 @@ func _material(part: String) -> Material:
 	if part == "stone":
 		var stone := StandardMaterial3D.new()
 		stone.vertex_color_use_as_albedo = true
-		stone.roughness = 1.0
+		stone.roughness = 0.86
 		material = stone
 	else:
 		var shader := Shader.new()
@@ -510,6 +507,7 @@ func _material(part: String) -> Material:
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 uniform float detail = 1.0;
+uniform float is_reed = 0.0;
 varying vec4 tint;
 varying float tip;
 void vertex() {
@@ -524,13 +522,16 @@ void vertex() {
 void fragment() {
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	NORMAL = up / max(length(up), 0.0001);
-	ALBEDO = tint.rgb * mix(vec3(0.93, 0.98, 0.90), vec3(1.05), tip);
+	vec3 foliage = tint.rgb * mix(vec3(0.86, 0.96, 0.84), vec3(1.06, 1.04, 0.94), tip);
+	vec3 plume = vec3(0.52, 0.40, 0.25);
+	ALBEDO = mix(foliage, plume, is_reed * smoothstep(0.74, 0.92, tip));
 	ROUGHNESS = 1.0;
 }
 """
 		var foliage := ShaderMaterial.new()
 		foliage.shader = shader
 		foliage.set_shader_parameter("detail", detail)
+		foliage.set_shader_parameter("is_reed", 1.0 if part == "reed" else 0.0)
 		material = foliage
 	materials[part] = material
 	return material

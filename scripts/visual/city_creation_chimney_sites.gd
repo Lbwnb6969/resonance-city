@@ -2,8 +2,8 @@ extends RefCounted
 ## A chimney reserves the full cap/outlet envelope on actual generated roof skin.
 const Roof=preload("res://scripts/visual/city_creation_dormer_sites.gd")
 const Choice=Roof.Choice
-static func plan(city,parent:Node3D,house:Dictionary,diagnostics:Dictionary={})->Dictionary:
-	var surface:=Roof.faces(parent,true)
+static func plan(city,parent:Node3D,house:Dictionary,diagnostics:Dictionary={},roof_surface:Array[Vector3]=[])->Dictionary:
+	var surface:=roof_surface if not roof_surface.is_empty() else Roof.faces(parent,true)
 	if surface.is_empty():diagnostics.no_roof_surface=true;return {}
 	return from_faces(city,house,surface,Roof.faces(parent,false),diagnostics)
 static func from_faces(city,house:Dictionary,surface:Array[Vector3],occupied:Array[Vector3],diagnostics:Dictionary={})->Dictionary:

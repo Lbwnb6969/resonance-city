@@ -33,6 +33,10 @@ static func derive(city:RefCounted,report:Dictionary,water_distance:Callable)->A
 	var lanes:Array=preload("res://scripts/world/city_creation_lane_prepared.gd").derive(city,report,water_distance)
 	stages.lanes_ms=(Time.get_ticks_usec()-began)/1000.;began=Time.get_ticks_usec()
 	rows.append_array(lanes)
+	var lane_members: Dictionary = {}
+	for lane: Dictionary in lanes:
+		for mid: String in lane.members:
+			lane_members[mid] = true
 	for house:Dictionary in city.houses:
 		if covered.has(house.id) or house.role!="residential":continue
 		var open_courts:Array=preload("res://scripts/world/city_creation_open_courts.gd").for_house(city,house,water_distance,open_context)
@@ -40,7 +44,7 @@ static func derive(city:RefCounted,report:Dictionary,water_distance:Callable)->A
 			var member:Dictionary=report.houses[house.id]
 			rows.append({"kind":"courtyard","stage":"cluster","members":[house.id],"source_ids":[house.id]+court.cells+[court.id],"component":member.component,"connected":member.connected,"evidence":{"geometry":"half_enclosure","pocket_id":court.id,"polygon":court.polygon,"wall_segments":court.wall_segments,"mouths":court.mouths,"usable_tiles":court.usable_tiles,"area_m2":court.area_m2,"open_access":court.open_access,"network":"ready" if report.network_ready else "waiting"},"eligibility":{"district":false,"warm":false,"reason":"half_enclosure"}})
 		if not open_courts.is_empty():continue
-		if lanes.any(func(lane):return house.id in lane.members):continue
+		if lane_members.has(house.id):continue
 		var cells:Array=[]
 		for cell:Dictionary in house.cells:
 			if int(cell.level)==0 and cell.kind=="room":cells.append(cell.id)
@@ -48,8 +52,16 @@ static func derive(city:RefCounted,report:Dictionary,water_distance:Callable)->A
 		var member:Dictionary=report.houses[house.id]
 		rows.append({"kind":"courtyard","stage":"trait","members":[house.id],"source_ids":[house.id]+cells,"component":member.component,"connected":member.connected,"evidence":{"geometry":"dwelling_mass","ground_rooms":cells.size(),"network":"ready" if report.network_ready else "waiting"},"eligibility":{"district":false,"warm":false,"reason":"courtyard_geometry_missing"}})
 	stages.open_ms=(Time.get_ticks_usec()-began)/1000.;city.set_meta("courtyard_contract_prepare_stats",stages)
-	rows.sort_custom(func(a,b):return str(a.source_ids)<str(b.source_ids))
-	return rows
+	var keyed: Array = []
+	keyed.resize(rows.size())
+	for i in range(rows.size()):
+		keyed[i] = [str(rows[i].source_ids), rows[i]]
+	keyed.sort_custom(func(a: Array, b: Array) -> bool: return str(a[0]) < str(b[0]))
+	var sorted_rows: Array = []
+	sorted_rows.resize(keyed.size())
+	for i in range(keyed.size()):
+		sorted_rows[i] = keyed[i][1]
+	return sorted_rows
 
 static func _inside(tiles:Array,at:Vector2)->bool:
 	return tiles.any(func(tile):return Frame.contains(tile,at))

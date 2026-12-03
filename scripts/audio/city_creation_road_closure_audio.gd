@@ -1,6 +1,7 @@
 extends RefCounted
 const Grid=preload("res://scripts/audio/city_creation_cue_grid.gd")
 const Harmony=preload("res://scripts/audio/city_creation_score_harmony.gd")
+const Feedback=preload("res://scripts/audio/city_creation_musical_feedback.gd")
 var demo
 var last_tick:=-INF
 var mark:=""
@@ -20,7 +21,13 @@ func tick(ruler:Dictionary,at:Vector2)->void:
 	last_tick=clock;_play(at,false)
 func close(at:Vector2)->void:
 	if not allowed():return
-	preload("res://scripts/audio/city_creation_chamber_ornaments.gd").request(demo.music,"road_closure",str(at),at,func():closure_pair(at),2)
+	var accepted:bool=preload("res://scripts/audio/city_creation_chamber_ornaments.gd").request(demo.music,"road_closure",str(at),at,func():closure_pair(at),2)
+	if not accepted:
+		var rec:=Feedback.play(demo.music,"road_closure",at)
+		if not rec.is_empty():
+			var clock:=Grid.transport_clock(demo.music)
+			events.append({"kind":"perfect_fifth","clock":clock,"onset":Grid.quantize_cue_onset(clock),"midi":rec.midis,"at":at,"voices":1})
+			if events.size()>64:events.pop_front()
 static func closure_notes(chord:Array)->Array[int]:
 	var notes:Array[int]=[]
 	for midi in range(76,89):
@@ -46,7 +53,14 @@ func closure_pair(at:Vector2)->void:
 	if events.size()>64:events.pop_front()
 func _play(at:Vector2,closure:bool)->void:
 	var music=demo.music;var clock:=Grid.transport_clock(music);var onset:=Grid.quantize_cue_onset(clock)
-	var root:int=Harmony.current(music,clock).chord[0]+24
+	var chord:Array=Harmony.current(music,clock).get("chord",[])
+	if chord.is_empty():
+		var rec:=Feedback.play(music,"road_closure" if closure else "house_rotate",at,1.0 if closure else 0.55)
+		if not rec.is_empty():
+			events.append({"kind":"perfect_fifth" if closure else "tick","clock":clock,"onset":onset,"midi":rec.midis,"at":at,"voices":1})
+			if events.size()>64:events.pop_front()
+		return
+	var root:int=int(chord[0])+24
 	var notes:Array[int]=[root]
 	if closure:notes.append(root+7)
 	var free:Array[AudioStreamPlayer]=[]

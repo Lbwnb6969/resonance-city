@@ -6,6 +6,7 @@ var render_capture_directory: String="user://render_diagnostics"
 const State = preload("res://scripts/world/city_creation_state.gd")
 const TownRenderer = preload("res://scripts/visual/city_creation_renderer.gd")
 const Music = preload("res://scripts/audio/city_creation_music.gd")
+const AudioConductor = preload("res://scripts/audio/city_audio_conductor.gd")
 const Ambience = preload("res://scripts/audio/city_creation_ambience.gd")
 const Life = preload("res://scripts/world/city_creation_life.gd")
 const Stroke = preload("res://scripts/world/city_creation_stroke.gd")
@@ -16,6 +17,7 @@ const Copy = preload("res://scripts/ui/city_creation_copy.gd")
 const Guide = preload("res://scripts/ui/city_creation_guide_panel.gd")
 const Gallery = preload("res://scripts/ui/city_creation_gallery.gd")
 const TerrainBrush = preload("res://scripts/ui/city_creation_terrain_brush.gd")
+const ToolOptionsStore = preload("res://scripts/ui/city_tool_options_store.gd")
 const Journal = preload("res://scripts/ui/city_creation_journal.gd")
 const Ledger = preload("res://scripts/ui/city_creation_ledger.gd")
 const HouseholdFeedback = preload("res://scripts/ui/city_creation_household_feedback.gd")
@@ -31,6 +33,7 @@ const REMOVAL_HINT := "指向房屋，查看本次移除范围。\nShift 点击�
 var state := State.new()
 var town: Node3D
 var music: Node
+var audio_conductor: Node
 var _music_catalog_key:Variant=null
 var ambience: Node
 var life: Node3D
@@ -54,6 +57,7 @@ var whisper_keycaps:Control
 var gallery_button: Button
 var gallery: RefCounted
 var terrain_brush: RefCounted
+var tool_options: RefCounted
 var tactile_dock: RefCounted
 var world_toys=preload("res://scripts/visual/city_creation_world_toys.gd").new()
 var strum_hold=preload("res://scripts/ui/city_creation_strum_hold.gd").new()
@@ -92,9 +96,6 @@ var cafe_snapshot: Dictionary = {}
 var selected_house := ""
 var ledger: RefCounted
 var house_style_picker: OptionButton
-var removal_panel: PanelContainer
-var removal_mode: OptionButton
-var removal_info: Label
 var remove_whole := false
 var removal_shift := false
 var life_ui_timer := 0.0
@@ -104,6 +105,7 @@ var yaw := 0.62
 var pitch := 0.64
 var zoom := 25.0
 var pointer := Vector2.ZERO
+var has_world_pointer := false
 var orbiting := false
 var panning := false
 var road_drawing := false
@@ -126,8 +128,6 @@ var house_stroke_base_y := 0.0
 var house_stroke_offset := Vector2.ZERO
 var house_stroke_result: Dictionary = {}
 var house_stroke_key := ""
-var road_panel: PanelContainer
-var road_status: Label
 var vegetation_drawing := false
 var vegetation_erasing := false
 var vegetation_points: Array[Vector2] = []
@@ -136,29 +136,18 @@ var vegetation_kind := "olive"
 var vegetation_single := true
 var house_module_mode := false
 var pending_modules:=preload("res://scripts/visual/city_creation_pending_modules.gd").new()
-var vegetation_panel: PanelContainer
-var water_panel: PanelContainer
-var water_status: Label
 var water_drawing := false
 var water_points: Array[Vector2] = []
 var water_kind := "pond"
 var water_width := 3.2
-var district_panel: PanelContainer
 var district_name: LineEdit
 var signatures: RefCounted
-var district_era_picker: OptionButton
 var house_era_picker: OptionButton
-var district_style_picker: OptionButton
-var district_adaptive_button: CheckButton
-var district_reply_button: CheckButton
-var district_link_button: CheckButton
 var district_link_mode:=false
 var district_link_drawing:=false
 var district_link_start:=""
 var district_link_origin:=Vector2.ZERO
 var district_link_erasing:=false
-var district_description: Label
-var district_music_status: Label
 var district_drawing := false
 var district_points: Array[Vector2] = []
 var district_distance := 0.0
@@ -187,6 +176,9 @@ var completed: Dictionary = {}
 var frame_samples: Array[float] = []
 var resonance_snapshot: Dictionary = {}
 var edit_samples: Array[float] = []
+const WorldCompiler := preload("res://scripts/core/city_world_compiler.gd")
+const PendingGuard := preload("res://scripts/ui/city_creation_pending_guard.gd")
+var world_compiler := WorldCompiler.new()
 var budgeted_edits := true
 var _edit_pending := false
 var _edit_revision := -1
@@ -257,6 +249,9 @@ func _ready() -> void:
 	if "--relay-example" in OS.get_cmdline_user_args():
 		persistence=false
 		state.restore(JSON.parse_string(FileAccess.get_file_as_string("res://数据/庆典接力样例.json")))
+	if preload("res://scripts/ui/city_creation_full_demo.gd").requested():
+		persistence=false
+		preload("res://scripts/ui/city_creation_full_demo.gd").apply_state(state)
 	if persistence and FileAccess.file_exists(SAVE_PATH):
 		var loaded: Dictionary = state.load_city(SAVE_PATH)
 		if not loaded.ok: save_blocked = true
@@ -268,10 +263,6 @@ func _ready() -> void:
 	town.setup(state)
 	_rendered_waters=state.waters.duplicate(true)
 	_rendered_terrain=state.terrain_strokes.duplicate(true)
-	music = Music.new()
-	music.name = "TownMusic"
-	add_child(music)
-	music.setup(state)
 	ambience=Ambience.new()
 	ambience.name="NatureAmbience"
 	add_child(ambience)
@@ -280,6 +271,10 @@ func _ready() -> void:
 	ambience.set_frustum_source(_acoustic_point_in_view)
 	ambience.set_view_samples_source(_ambient_visible_samples)
 	ambience.set_view(Vector2(focus.x,focus.z),zoom,light_phase)
+	music = Music.new()
+	music.name = "TownMusic"
+	add_child(music)
+	audio_conductor = AudioConductor.boot(music, state, ambience)
 	_setup_life()
 	town.living_music.metronomes.bind_life(music,life)
 	music.set_concert_view(life.concert_view())
@@ -306,12 +301,23 @@ func _ready() -> void:
 	preload("res://scripts/visual/city_creation_waterfront_light.gd").new().setup(self)
 	preload("res://scripts/ui/city_creation_solo_spotlight.gd").new().setup(self)
 	preload("res://scripts/visual/city_creation_musical_archways.gd").new().setup(self)
+	preload("res://scripts/visual/city_creation_door_apron.gd").install(self)
+	preload("res://scripts/ui/city_creation_wall_door_mode.gd").install(self)
+	preload("res://scripts/visual/city_creation_citizen_batch.gd").install(self)
+	preload("res://scripts/visual/city_creation_social_vfx.gd").install(self)
 	preload("res://scripts/ui/city_creation_road_tool.gd").new().setup(self)
 	get_meta("era_ceremony").bind()
 	_refresh_ui()
 	_message("选择喜欢的风貌，在空地落下第一座房屋。" if state.CreationPolicy.is_free(state) else Copy.OPENING_TOAST)
 	if save_blocked: _message(Copy.SAVE_BLOCKED_TOAST)
 	preload("res://scripts/ui/city_creation_new_city.gd").notify(self)
+	if not ("--isolated-session" in OS.get_cmdline_user_args()):
+		var boot_preset: String = state.Biomes.default_atmosphere(state.biome_seed) if state.biome_seed is Dictionary and not state.biome_seed.is_empty() else "alpine_swiss"
+		if light_phase == 0 and not has_meta("atmosphere_preset"):
+			preload("res://scripts/visual/city_creation_atmosphere_presets.gd").apply_to_demo(self, boot_preset, false)
+		var bar: Variant = get_meta("soundtrack_bar", null)
+		if bar != null and bar.has_method("auto_start_gentle"):
+			bar.call_deferred("auto_start_gentle", 0)
 	if "--courtyard-example" in OS.get_cmdline_user_args():
 		focus=Vector3(10.5,0.7,-8.5)
 		zoom=20.0
@@ -380,8 +386,13 @@ func _ready() -> void:
 		zoom=22.0
 		pitch=0.80
 	_update_camera()
+	if preload("res://scripts/ui/city_creation_full_demo.gd").requested():
+		preload("res://scripts/ui/city_creation_full_demo.gd").apply_view_and_audio(self)
 	if "--verify-playtest" in OS.get_cmdline_user_args() and not persistence:
 		RenderCapture.verify_playtest.call_deferred(self)
+
+func _start_full_demo_audio() -> void:
+	preload("res://scripts/ui/city_creation_full_demo.gd").start_audio_when_ready(self)
 
 func _setup_life(prepared:Node3D=null) -> void:
 	life = Life.new() if prepared==null else prepared
@@ -390,6 +401,7 @@ func _setup_life(prepared:Node3D=null) -> void:
 		add_child(life)
 		life.setup(state)
 	else:life.show()
+	preload("res://scripts/world/city_creation_guided_progression.gd").poll_stage_advance(self)
 	life.view_camera=camera
 	life.arrival_callback = func(kind: String) -> void: preload("res://scripts/audio/city_creation_chamber_context.gd").arrival(self,kind)
 	life.concert_callback = _on_concert_event
@@ -415,11 +427,11 @@ func _setup_world() -> void:
 	sun = environment_rig.sun
 	camera = Camera3D.new()
 	camera.name = "Camera"
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.near = 0.1
+	camera_rig.apply_creative_projection(self)
+	camera.near = 0.15
 	# The editable parcel stays 80m; retain the surrounding valley and full
 	# distant mountain silhouettes when the orthographic camera pulls back.
-	camera.far = 400.0
+	camera.far = 560.0
 	add_child(camera)
 	camera.current = true
 
@@ -453,9 +465,9 @@ func _setup_ui() -> void:
 	for label: Label in [quest,info,life_info]:
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.x=252
-	gallery_button=_button("作品收藏",func()->void: gallery.open_panel())
+	gallery_button=_button("游戏存档",func()->void: gallery.open_panel())
 	gallery_button.name="Collection"
-	gallery_button.tooltip_text="收藏这一刻，或打开另一座河湾 · Ctrl+O"
+	gallery_button.tooltip_text="保存当前进度、读取存档或新建城镇 · Ctrl+O"
 	header.add_child(gallery_button)
 	var audition_button:=_button("♫ 点房试听 · P",func()->void: select_tool(4))
 	audition_button.name="HouseAudition"
@@ -497,11 +509,11 @@ func _setup_ui() -> void:
 	actions.offset_right = -24
 	var save := _button("保存", save_city)
 	save.name = "Save"
-	save.tooltip_text = "保存当前继续作品 · Ctrl+S"
+	save.tooltip_text = "快速保存当前存档 · Ctrl+S"
 	actions.add_child(save)
 	preload("res://scripts/ui/city_creation_house_adapter.gd").setup(self,root)
-	preload("res://scripts/ui/city_creation_tool_option_adapter.gd").setup(self,root)
-	_setup_district_panel(root)
+	tool_options = ToolOptionsStore.new()
+	tool_options.setup(self)
 	var help := _panel(root, Vector2(24, -168), Vector2(284, 0))
 	help.get_parent().set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	var help_panel := help.get_parent() as Control
@@ -539,9 +551,6 @@ func _setup_ui() -> void:
 	toast.minimum_size_changed.connect(fit_toast)
 	root.resized.connect(fit_toast)
 	root.resized.connect(func()->void: _refresh_ui.call_deferred())
-
-func _setup_district_panel(root: Control) -> void:
-	preload("res://scripts/ui/city_creation_tool_option_adapter.gd").district(self,root)
 
 
 func _panel(parent: Control, position_value: Vector2, minimum: Vector2) -> VBoxContainer:
@@ -588,8 +597,9 @@ func _refresh_house_music_traits(ids: Array[String])->void:
 	_music_catalog_key=_music_catalog_signature()
 
 func _refresh_ui() -> void:
+	_refresh_history_buttons()
 	if _edit_pending:
-		hint.text = Copy.EDIT_PENDING_HINT
+		PendingGuard.refresh_pending_ui(self)
 		return
 	var rooms := 0
 	var terraces := 0
@@ -607,10 +617,6 @@ func _refresh_ui() -> void:
 		subtitle_label.text = Copy.LIGHT_PHASE_SUBTITLES[clampi(light_phase, 0, 2)]
 	if light_button != null:
 		light_button.tooltip_text = Copy.LIGHT_PHASE_TOOLTIPS[clampi(light_phase, 0, 2)]
-	if undo_button != null:
-		undo_button.tooltip_text = ("撤销 · %s · Ctrl+Z" % str(state._undo[-1].label)) if not state._undo.is_empty() else "撤销 · Ctrl+Z"
-	if redo_button != null:
-		redo_button.tooltip_text = ("重做 · %s · Ctrl+Shift+Z" % str(state._redo[-1].label)) if not state._redo.is_empty() else "重做 · Ctrl+Shift+Z"
 	info.text = "%d 座房屋  ·  %d 房间  ·  %d 露台" % [state.houses.size(), rooms, terraces]
 	if music.tower_count()>0: info.text += "  ·  %d 钟楼" % music.tower_count()
 	var courts: Array=state.courtyard_plans()
@@ -661,11 +667,6 @@ func select_tool(index: int) -> void:
 	place_panel.visible = false
 	if spatial_popover!=null:spatial_popover.close()
 	house_module_mode=false
-	vegetation_panel.visible = tool == 5
-	water_panel.visible = tool == 6
-	road_panel.visible = tool == 2
-	removal_panel.visible = tool == 3
-	district_panel.visible = tool == 7
 	if terrain_brush!=null: terrain_brush.select(tool==8)
 	town.show_districts(tool == 7)
 	_refresh_ui()
@@ -687,7 +688,8 @@ func _update_camera() -> void:
 		camera.position = focus
 		camera.look_at(focus-direction*6.5)
 	else:
-		camera.position = focus + direction * camera_rig.orthographic_distance(zoom,pitch)
+		var dist: float = camera_rig.orthographic_distance(zoom, pitch) if camera.projection == Camera3D.PROJECTION_ORTHOGONAL else camera_rig.perspective_distance(zoom, camera.fov)
+		camera.position = focus + direction * dist
 		camera.look_at(focus)
 	if music != null: music.set_listener_frame(Vector2(focus.x,focus.z),Vector2(camera.global_basis.x.x,camera.global_basis.x.z),zoom,_acoustic_in_view,_acoustic_point_in_view)
 	if ambience != null: ambience.set_view(Vector2(focus.x,focus.z),zoom,light_phase)
@@ -766,6 +768,7 @@ func _input(event: InputEvent) -> void:
 	if camera_rig.tour.handle(self,event):get_viewport().set_input_as_handled();return
 	if has_meta("batch_edit") and get_meta("batch_edit").handle(event):get_viewport().set_input_as_handled();return
 	if camera_rig.bench_view.handle(self,event):get_viewport().set_input_as_handled();return
+	if has_meta("wall_door_mode") and get_meta("wall_door_mode").handle_input(event):get_viewport().set_input_as_handled();return
 	if has_meta("ground_landmark_tool") and get_meta("ground_landmark_tool").handle(event):get_viewport().set_input_as_handled();return
 	if has_meta("house_rotation_input") and get_meta("house_rotation_input").handle(event):
 		get_viewport().set_input_as_handled();return
@@ -777,6 +780,7 @@ func _input(event: InputEvent) -> void:
 		removal_shift = event.pressed
 		preview_key = ""
 	if event is InputEventMouseMotion:
+		has_world_pointer = true
 		pointer = event.position
 		removal_shift = event.shift_pressed
 		if orbiting:
@@ -791,6 +795,7 @@ func _input(event: InputEvent) -> void:
 			_update_camera()
 			get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and not event.pressed:
+		has_world_pointer = true
 		pointer = event.position
 		if event.button_index == MOUSE_BUTTON_RIGHT: orbiting = false
 		if event.button_index == MOUSE_BUTTON_MIDDLE: panning = false
@@ -809,7 +814,8 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode == KEY_S: save_city()
 			elif event.keycode == KEY_O: gallery.open_panel()
 			else: return
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_9: select_tool(2 if event.keycode==KEY_8 else event.keycode - KEY_1)
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_5 and not (event.alt_pressed or event.shift_pressed or event.meta_pressed):
+			select_tool(tactile_dock.primary_tools()[event.keycode - KEY_1])
 		elif event.keycode == KEY_H: home_camera()
 		elif event.keycode == KEY_J: journal.open_panel()
 		elif event.keycode == KEY_L: ledger.open_panel()
@@ -822,12 +828,6 @@ func _input(event: InputEvent) -> void:
 			if spatial_popover!=null and not spatial_popover.target_house_id.is_empty():
 				spatial_popover.close();selected_house="";house_module_mode=false
 			else:_cancel_draft();house_module_mode=false;preview_key=""
-		elif event.keycode == KEY_R and tool == 2:
-			_cancel_draft()
-			road_straight = not road_straight
-			var mode: OptionButton = road_panel.find_child("RoadMode",true,false)
-			mode.select(1 if road_straight else 0)
-			if tactile_dock!=null:tactile_dock.refresh()
 		elif event.keycode == KEY_SPACE and road_drawing and road_draft_straight: _lock_road_segment()
 		else: return
 		get_viewport().set_input_as_handled()
@@ -851,7 +851,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if get_meta("road_tool").unhandled(event):get_viewport().set_input_as_handled();return
+	if has_meta("wall_door_mode") and get_meta("wall_door_mode").handle_unhandled(event):get_viewport().set_input_as_handled();return
 	if event is InputEventMouseButton:
+		has_world_pointer = true
 		pointer = event.position
 		if not event.pressed: return
 		if (house_drawing or (terrain_brush!=null and terrain_brush.drawing)) and event.button_index!=MOUSE_BUTTON_LEFT: _cancel_draft()
@@ -869,7 +871,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				else: orbiting = true
 			MOUSE_BUTTON_MIDDLE: panning = true
 			MOUSE_BUTTON_LEFT:
-				if _edit_pending and tool not in [0,1,2] and not (tool==5 and preload("res://scripts/visual/city_creation_pending_plants.gd").can_paint(self)):
+				var gate := PendingGuard.can_start_tool_action(self, tool)
+				if not bool(gate.get("ok", false)):
 					_message(Copy.EDIT_PENDING_ROAD_TOAST)
 					return
 				if tool in [0,1,4] and event.shift_pressed:
@@ -940,7 +943,9 @@ func _process(delta: float) -> void:
 		_edit_ui_pending=false
 		if town.budget_rebuild!=null:town.budget_rebuild.hold_retirement_this_frame()
 		var ui_started:=Time.get_ticks_usec()
+		town.refresh_ecology()
 		_refresh_ui()
+		preload("res://scripts/world/city_creation_guided_progression.gd").poll_stage_advance(self)
 		_edit_report["ui_ms"]=(Time.get_ticks_usec()-ui_started)/1000.0
 		if _save_requested:
 			_save_requested=false
@@ -1019,25 +1024,33 @@ func _process(delta: float) -> void:
 		elif water_drawing: _append_water_point()
 		elif district_link_drawing: _preview_district_link()
 		elif district_drawing: _append_district_point()
-		elif _edit_pending and tool not in [0,1,5]: pass
+		elif not PendingGuard.can_hover(self): pass
 		elif get_meta("terrain_policy_preview",false):get_meta("terrain_policy_ui").keep_preview()
 		elif not ui_layer.visible:
 			town.clear_preview()
 			preview_key = ""
-		elif get_viewport().gui_get_hovered_control() == null and (not _edit_pending or tool in [0,1,5]): _update_hover()
+		elif get_viewport().gui_get_hovered_control() == null and PendingGuard.can_hover(self): _update_hover()
 		else:
 			town.clear_preview()
 			preview_key = ""
-			if tool==3: removal_info.text=REMOVAL_HINT
+			if tool==3 and tool_options!=null: tool_options.set_status("removal",REMOVAL_HINT)
 
 func _ray_hit(screen: Vector2) -> Dictionary:
-	# House editing keeps the published collision and the committed addition
-	# outlines available. Road gestures still wait for the atomic ground update.
-	if _edit_pending and tool not in [0,1]: return {}
+	if not PendingGuard.can_ray_hit(self): return {}
 	var origin := camera.project_ray_origin(screen)
 	var direction := camera.project_ray_normal(screen)
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 120.0)
 	var hit:Dictionary=get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var hcol: Object = hit.get("collider")
+		if hcol != null and hcol.has_meta("shape_cells"):
+			var scells: Array = hcol.get_meta("shape_cells")
+			var sidx := int(hit.get("shape", 0))
+			if sidx >= 0 and sidx < scells.size():
+				var scell: Dictionary = scells[sidx]
+				hit["house_id"] = str(hcol.get_meta("house_id", ""))
+				hit["cell_id"] = str(scell.id)
+				hit["cell"] = scell
 	if _edit_pending:
 		var addition:Dictionary=pending_modules.pick(origin,direction)
 		if not addition.is_empty() and (hit.is_empty() or pending_modules.supersedes(town,hit,addition) or origin.distance_squared_to(addition.position)<origin.distance_squared_to(hit.position)):return addition
@@ -1063,9 +1076,9 @@ func _snap_house_origin(at: Vector2) -> Vector2:
 	for house: Dictionary in state.houses:
 		for cell: Dictionary in house.cells:
 			if int(cell.level)!=0: continue
-			var center := Vector2(house.origin[0],house.origin[1])+Vector2(cell.x,cell.z)*1.8
+			var center: Vector2 = State.Frontage.center(house, cell)
 			for side: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-				var candidate_at := center+side*1.8
+				var candidate_at: Vector2 = center + preload("res://scripts/world/city_creation_house_frame.gd").direction(house, side, cell) * 1.8
 				var candidate_distance := candidate_at.distance_squared_to(at)
 				if candidate_distance>=distance: continue
 				if not state.validate_add_house(candidate_at).ok: continue
@@ -1085,6 +1098,7 @@ func _update_hover() -> void:
 	if has_meta("batch_edit") and get_meta("batch_edit").blocks_hover():return
 	if has_meta("road_trim_tool") and get_meta("road_trim_tool").update():return
 	if has_meta("ground_landmark_tool") and get_meta("ground_landmark_tool").hover():return
+	if has_meta("wall_door_mode") and get_meta("wall_door_mode").hover():return
 	if strum_hold.active():
 		town.clear_preview();preview_key="";candidate.clear();return
 	if signatures!=null and not signatures.placing.is_empty():
@@ -1151,25 +1165,27 @@ func _update_hover() -> void:
 	elif tool == 0:
 		var position_value := _snap_house_origin(_ground_at(pointer))
 		var check: Dictionary = state.validate_add_house(position_value)
-		candidate = {"new_house": position_value,"base_y":state.sample_house_base_y(position_value), "valid": check.ok, "reason": check.message}
+		var pre_yaw: float = preload("res://scripts/visual/city_creation_door_preview.gd").resolve_yaw(self, position_value)
+		candidate = {"new_house": position_value,"base_y":state.sample_house_base_y(position_value),"yaw":pre_yaw, "valid": check.ok, "reason": check.message}
 	var key := str(candidate)
 	if key == preview_key: return
 	preview_key = key
 	town.clear_preview()
-	if tool==3 and not candidate.has("erase"): removal_info.text=REMOVAL_HINT
+	if tool==3 and not candidate.has("erase") and tool_options!=null: tool_options.set_status("removal",REMOVAL_HINT)
 	if candidate.has("cell"):
 		town.set_preview(str(candidate.house_id), candidate.cell, bool(candidate.valid))
 	elif candidate.has("new_house"):
 		# A standalone preview has its own origin; it never enters the state.
-		town.set_preview("", {"x":0, "z":0, "level":0, "kind":"room", "origin":[candidate.new_house.x, candidate.new_house.y],"base_y":candidate.base_y}, bool(candidate.valid))
+		town.set_preview("", {"x":0, "z":0, "level":0, "kind":"room", "origin":[candidate.new_house.x, candidate.new_house.y],"base_y":candidate.base_y,"yaw":float(candidate.get("yaw",0.0))}, bool(candidate.valid))
 	elif candidate.has("erase"):
 		var removal: Dictionary = candidate.removal
 		var cells: Array = removal.get("removed_cells",[])
 		if cells.is_empty(): cells=[_find_cell(str(candidate.house_id),str(candidate.cell_id))]
 		town.set_removal_preview(str(candidate.house_id),cells,bool(removal.ok))
-		removal_info.text = str(removal.message).replace("已移除","将移除")
+		var rtext := str(removal.message).replace("已移除","将移除")
 		if bool(removal.ok):
-			removal_info.text += "\n"+ ("整栋房屋 · " if bool(removal.whole_house) else "单元与附属结构 · ")+"%d个单元\nCtrl+Z 可恢复原形状、名字与用途。" % int(removal.removed_count)
+			rtext += "\n"+ ("整栋房屋 · " if bool(removal.whole_house) else "单元与附属结构 · ")+"%d个单元\nCtrl+Z 可恢复原形状、名字与用途。" % int(removal.removed_count)
+		if tool_options!=null: tool_options.set_status("removal",rtext)
 	chemistry_brush.building(candidate)
 
 func _find_cell(house_id: String, cell_id: String) -> Dictionary:
@@ -1199,9 +1215,18 @@ func _commit_click() -> void:
 		result = state.remove_house(str(candidate.house_id)) if bool(candidate.get("whole",false)) else state.remove_cell(str(candidate.house_id), str(candidate.cell_id))
 		action_kind = "erase"
 	elif candidate.has("new_house"):
-		result = state.add_house(candidate.new_house)
+		var gate: Dictionary = preload("res://scripts/world/city_creation_guided_progression.gd").check_build_house(state, life._network if life != null else null)
+		if not bool(gate.get("ok", true)):
+			_message(str(gate.get("message", "")))
+			return
+		var preset_yaw: float = float(get_meta("prebuild_door_yaw", 0.0)) if bool(get_meta("prebuild_door_manual", false)) else preload("res://scripts/world/city_creation_door_authoring.gd").recommended_prebuild_yaw(state, candidate.new_house)
+		result = state.add_house_oriented(candidate.new_house, preset_yaw)
 	elif candidate.has("cell"):
 		var cell: Dictionary = candidate.cell
+		var floor_gate: Dictionary = preload("res://scripts/world/city_creation_guided_progression.gd").check_build_floor(state, int(cell.level), life._network if life != null else null)
+		if not bool(floor_gate.get("ok", true)):
+			_message(str(floor_gate.get("message", "")))
+			return
 		result = state.add_cell(str(candidate.house_id), int(cell.x), int(cell.z), int(cell.level), str(cell.kind))
 		action_kind = str(cell.kind)
 		if result.ok:
@@ -1241,7 +1266,8 @@ func _refresh_house_stroke() -> void:
 	house_stroke_key=str([state.revision,house_stroke.cells])
 	var cells: Array=house_stroke_result.get("added_cells",[]) if bool(house_stroke_result.ok) else house_stroke_result.get("input_cells",house_stroke.cells)
 	var preview_base := float(house_stroke_result.get("base_y",house_stroke_base_y))
-	town.set_house_stroke_preview(house_stroke_origin,cells,bool(house_stroke_result.ok),preview_base,get_meta("house_rotation_input").stroke_yaw(),house_stroke_host)
+	var stroke_angle: float = preload("res://scripts/visual/city_creation_door_preview.gd").resolve_yaw(self, house_stroke_origin) if house_stroke_host.is_empty() and cells.size() == 1 else get_meta("house_rotation_input").stroke_yaw()
+	town.set_house_stroke_preview(house_stroke_origin,cells,bool(house_stroke_result.ok),preview_base,stroke_angle,house_stroke_host)
 	chemistry_brush.stroke()
 	hint.text="松开建成这笔 · %d 个新单元\nEsc 取消，Ctrl+Z 收回整笔。" % int(house_stroke_result.get("added_count",0)) if bool(house_stroke_result.ok) else str(house_stroke_result.message)+"\n本笔全部未落定。Esc 取消。"
 
@@ -1253,8 +1279,9 @@ func _finish_house_stroke() -> void:
 	_append_house_stroke()
 	house_drawing=false
 	var kind := str(house_stroke.cells[0].kind)
-	var result: Dictionary=state.add_house_stroke(house_stroke_origin,house_stroke.cells) if house_stroke_host.is_empty() else state.add_cells(house_stroke_host,house_stroke.cells)
-	if result.ok and int(result.get("added_count",0))==0:
+	var single_new := house_stroke_host.is_empty() and house_stroke.cells.size() == 1 and int(house_stroke.cells[0].x) == 0 and int(house_stroke.cells[0].z) == 0 and int(house_stroke.cells[0].level) == 0
+	var result: Dictionary = state.add_house_oriented(house_stroke_origin, preload("res://scripts/visual/city_creation_door_preview.gd").resolve_yaw(self, house_stroke_origin)) if single_new else (state.add_house_stroke(house_stroke_origin,house_stroke.cells) if house_stroke_host.is_empty() else state.add_cells(house_stroke_host,house_stroke.cells))
+	if result.ok and not single_new and int(result.get("added_count",0))==0:
 		_message("这笔没有新增单元。")
 		town.clear_preview()
 		_refresh_ui()
@@ -1304,7 +1331,7 @@ func _append_road_point(force: bool=false) -> void:
 		var length := 0.0
 		for index in range(1,road_preview.size()): length += road_preview[index-1].distance_to(road_preview[index])
 		var mode_hint := " · 已锁 %d 段\n空格 / 右键锁段，松开铺好。" % road_locked_segments if road_draft_straight else "\nR 切换直拉，Esc 取消。"
-		road_status.text = (ready if check.ok else str(check.message))+"\n%.1f 米" % length+mode_hint
+		if tool_options!=null: tool_options.set_status("road",(ready if check.ok else str(check.message))+"\n%.1f 米" % length+mode_hint)
 
 func _lock_road_segment() -> void:
 	if get_meta("road_tool").active():get_meta("road_tool").lock();return
@@ -1316,7 +1343,7 @@ func _lock_road_segment() -> void:
 	road_points.assign(road_preview)
 	road_points.append(road_preview[-1])
 	road_locked_segments = road_preview.size()-1
-	road_status.text = "已锁 %d 段；继续拖动，松开一次铺好。" % road_locked_segments
+	if tool_options!=null: tool_options.set_status("road","已锁 %d 段；继续拖动，松开一次铺好。" % road_locked_segments)
 
 func _road_pointer_at() -> Vector2:
 	var hit := _ray_hit(pointer)
@@ -1324,7 +1351,7 @@ func _road_pointer_at() -> Vector2:
 	if turned!=null:return turned
 	var body: Object = hit.get("collider")
 	if body != null and body.has_meta("house_id"):
-		var cell: Dictionary = body.get_meta("cell")
+		var cell: Dictionary = hit.get("cell", body.get_meta("cell"))
 		var normal: Vector3 = hit.normal
 		if int(cell.level)==0 and str(cell.kind)=="room" and absf(normal.y)<0.45:
 			var side := Vector2i(1 if normal.x>0 else -1,0) if absf(normal.x)>absf(normal.z) else Vector2i(0,1 if normal.z>0 else -1)
@@ -1384,13 +1411,14 @@ func _append_water_point() -> void:
 func _show_water_preview(points: Array[Vector2]) -> void:
 	if preload("res://scripts/ui/city_creation_water_crossing_input.gd").preview(self,points):return
 	var check: Dictionary = state.preview_water(points, water_width, water_kind)
-	water_status.text = str(check.message) if not str(check.message).is_empty() else "松开留下水岸；Esc 取消。"
+	var wtext := str(check.message) if not str(check.message).is_empty() else "松开留下水岸；Esc 取消。"
 	if water_kind == "channel" and not water_drawing:
-		water_status.text = "从已有河水或池塘起笔，可闭环或接回水域。"
+		wtext = "从已有河水或池塘起笔，可闭环或接回水域。"
 	var names: Array[String] = []
 	for conflict: Dictionary in check.get("conflicts",[]):
 		names.append(str(conflict.get("name",conflict.id)))
-	if not names.is_empty(): water_status.text += "\n" + "、".join(names)
+	if not names.is_empty(): wtext += "\n" + "、".join(names)
+	if tool_options!=null: tool_options.set_status("water",wtext)
 	town.preview_water(points, water_width, bool(check.ok), check.get("conflicts",[]))
 
 func _finish_water() -> void:
@@ -1480,26 +1508,26 @@ func _show_selected_district(district: Dictionary) -> void:
 	town.show_district_preview(points, float(district.width), str(district.style))
 
 func _refresh_district() -> void:
-	if district_panel == null or tool != 7: return
+	if tool_options == null or tool != 7: return
 	var district := _selected_district_row()
-	district_era_picker.disabled= district.is_empty()
-	for i in range(State.Eras.IDS.size()): district_era_picker.set_item_disabled(i,not state.can_build_era(State.Eras.IDS[i]))
+	tool_options.set_disabled("DistrictEra", district.is_empty())
+	for i in range(State.Eras.IDS.size()): tool_options.set_item_disabled("DistrictEra", i, not state.can_build_era(State.Eras.IDS[i]))
 	var current_era := str(district.get("era_theme","pastoral"))
-	district_era_picker.select(State.Eras.IDS.find(current_era))
-	district_era_picker.tooltip_text = Copy.ERA_LORE.get(current_era, "为当前街坊指定建筑与器乐时代风貌")
+	tool_options.select("DistrictEra", State.Eras.IDS.find(current_era), false)
+	tool_options.set_tooltip("DistrictEra", Copy.ERA_LORE.get(current_era, "为当前街坊指定建筑与器乐时代风貌"))
 	if district.is_empty(): selected_district = ""
-	district_name.editable = not district.is_empty()
+	if district_name != null: district_name.editable = not district.is_empty()
+	var desc_text := ""
 	if district.is_empty():
-		if not district_name.has_focus(): district_name.text = ""
-		district_description.tooltip_text = ""
-		district_description.text = "沿房屋与庭院画一笔，把它们留在同一片街坊。\n五种声音共用晨曲节拍，留白与和声自然相融。"
+		if district_name != null and not district_name.has_focus(): district_name.text = ""
+		desc_text = "沿房屋与庭院画一笔，把它们留在同一片街坊。\n五种声音共用晨曲节拍，留白与和声自然相融。"
 	else:
-		if not district_name.has_focus(): district_name.text = str(district.name)
+		if district_name != null and not district_name.has_focus(): district_name.text = str(district.name)
 		district_style = str(district.style)
-		district_style_picker.select(DISTRICT_STYLES.find(district_style))
-		district_style_picker.tooltip_text = str(Copy.DISTRICT_STYLE_INSTRUMENTS.get(district_style, ""))
+		tool_options.select("DistrictStyle", DISTRICT_STYLES.find(district_style), false)
+		tool_options.set_tooltip("DistrictStyle", str(Copy.DISTRICT_STYLE_INSTRUMENTS.get(district_style, "")))
 		district_adaptive = bool(district.get("adaptive", false))
-		district_adaptive_button.set_pressed_no_signal(district_adaptive)
+		tool_options.set_toggle("DistrictAdaptive", district_adaptive, false)
 		var members: Array = state.district_members(selected_district)
 		var counts := {"residential":0, "bakery":0, "venue":0, "workshop":0, "garden_cafe":0, "atelier":0,"clockmaker":0,"symphony_hall":0}
 		var reachable := {"bakery":0, "venue":0, "garden_cafe":0}
@@ -1510,43 +1538,42 @@ func _refresh_district() -> void:
 			if role == "residential":
 				for service: String in ["bakery", "venue", "garden_cafe"]:
 					if _district_home_has_service(str(house.id), service): reachable[service] = int(reachable[service]) + 1
-		district_description.text = "%d 房屋 · %d 居所 · %d 面包坊 · %d 演奏庭\n可沿路抵达 · 面包坊 %d / %d · 演奏庭 %d / %d" % [members.size(), int(counts.residential), int(counts.bakery), int(counts.venue), int(reachable.bakery), int(counts.residential), int(reachable.venue), int(counts.residential)]
-		district_description.tooltip_text = "可沿路抵达的服务包含街坊外的真实连通地点。"
+		desc_text = "%d 房屋 · %d 居所 · %d 面包坊 · %d 演奏庭\n可沿路抵达 · 面包坊 %d / %d · 演奏庭 %d / %d" % [members.size(), int(counts.residential), int(counts.bakery), int(counts.venue), int(reachable.bakery), int(counts.residential), int(reachable.venue), int(counts.residential)]
 		var planning:Dictionary=state.synergy_buffs();var voice:Dictionary=planning.districts.get(selected_district,{})
-		district_description.text+="\n♫ 声部%d栋 · 理想8～16栋\n%s"%[int(voice.get("count",0)),"主题纯净 · 生产+25%" if voice.get("pure",false) else "同一时代编制，可获生产+25%"]
-		district_description.text+="\n"+str(planning.label)
-		var echo:Dictionary=state.regional_echo();district_description.text+="\n"+str(echo.label)
-		if echo.nodes.has(selected_district):district_description.tooltip_text+="\n地形声区 · "+str(State.RegionalEcho.REGIONS[echo.nodes[selected_district].region])
+		desc_text+="\n♫ 声部%d栋 · 理想8～16栋\n%s"%[int(voice.get("count",0)),"主题纯净 · 生产+25%" if voice.get("pure",false) else "同一时代编制，可获生产+25%"]
+		desc_text+="\n"+str(planning.label)
+		var echo:Dictionary=state.regional_echo();desc_text+="\n"+str(echo.label)
 		for chord:String in State.SynergyBuffs.CHORD_NAMES:
 			for scope:Dictionary in planning.chord_scopes.values():
 				if selected_district in scope.district_ids and chord in scope.chords:
-					district_description.text+="\n♫ "+str(State.SynergyBuffs.CHORD_NAMES[chord])
-					district_description.tooltip_text+="\n\n"+str(State.SynergyBuffs.CHORD_DETAILS[chord]);break
-		if int(counts.symphony_hall)>0:district_description.text+="\n交响音乐厅 %d"%int(counts.symphony_hall)
+					desc_text+="\n♫ "+str(State.SynergyBuffs.CHORD_NAMES[chord]);break
+		if int(counts.symphony_hall)>0:desc_text+="\n交响音乐厅 %d"%int(counts.symphony_hall)
 		if int(counts.workshop)>0 or int(counts.garden_cafe)>0:
-			district_description.text += "\n制琴坊 %d · 茶座 %d（可达 %d/%d）" % [int(counts.workshop),int(counts.garden_cafe),int(reachable.garden_cafe),int(counts.residential)]
-		if district_adaptive: district_description.text += "\n保留基调，随邻里用途添上伴奏。"
-		if int(counts.residential) == 0: district_description.text += "\n先为这片庭园留下自己的声音。"
+			desc_text += "\n制琴坊 %d · 茶座 %d（可达 %d/%d）" % [int(counts.workshop),int(counts.garden_cafe),int(reachable.garden_cafe),int(counts.residential)]
+		if district_adaptive: desc_text += "\n保留基调，随邻里用途添上伴奏。"
+		if int(counts.residential) == 0: desc_text += "\n先为这片庭园留下自己的声音。"
 	var report: Dictionary = music.district_music_report()
 	if not district.is_empty():
 		var linked:=0
 		for link:Dictionary in state.musical_links:
 			if link.from==selected_district or link.to==selected_district: linked+=1
-		district_description.text+="\n♫ 共鸣连线 · %d片街坊" % linked
+		desc_text+="\n♫ 共鸣连线 · %d片街坊" % linked
 	var audible_name: String = str(report.get("mix_label", DISTRICT_STYLE_NAMES[str(report.style)]))
-	district_music_status.text = "♫ 正在听见 · " + audible_name if bool(report.audible) else "♫ 晨曲静候 · " + audible_name
+	var music_text := "♫ 正在听见 · " + audible_name if bool(report.audible) else "♫ 晨曲静候 · " + audible_name
 	if bool(report.audible):
 		for source: Dictionary in state.houses:
 			if str(source.id) == str(report.source_id):
-				district_music_status.text += "\n" + str(source.name) + " 正在演奏"
+				music_text += "\n" + str(source.name) + " 正在演奏"
 				break
 	var reply: Dictionary=music.reply.report()
 	if bool(reply.audible):
-		district_music_status.text+="\n邻里对答 · "+("回应" if str(reply.phase)=="answer" else "轻唤")
+		music_text+="\n邻里对答 · "+("回应" if str(reply.phase)=="answer" else "轻唤")
 	elif bool(reply.enabled) and int(reply.pair_count)>0:
-		district_music_status.text+="\n%d 对相邻街坊 · 等下一短句" % int(reply.pair_count)
-	if bool(report.pending): district_music_status.text += "\n" + str(report.get("pending_label", DISTRICT_STYLE_NAMES[str(report.pending_style)])) + " · 等待下一乐句"
-	district_name.tooltip_text="街坊名称 · 按 Enter 保存\n"+district_description.text+"\n"+district_music_status.text
+		music_text+="\n%d 对相邻街坊 · 等下一短句" % int(reply.pair_count)
+	if bool(report.pending): music_text += "\n" + str(report.get("pending_label", DISTRICT_STYLE_NAMES[str(report.pending_style)])) + " · 等待下一乐句"
+	tool_options.set_status("district_description", desc_text)
+	tool_options.set_status("district_music_status", music_text)
+	if district_name != null: district_name.tooltip_text="街坊名称 · 按 Enter 保存\n"+desc_text+"\n"+music_text
 
 func _district_home_has_service(home_id: String, role: String) -> bool:
 	if not life.house_connected(home_id): return false
@@ -1588,6 +1615,7 @@ func _after_edit(result: Dictionary, kind: String, rebuild_geometry: bool=true, 
 			life.last_revision=state.revision
 			town.retain_geometry_views()
 			_color_ui_pending=true
+			_refresh_history_buttons()
 			save_delay=3.0
 			music.play_edit(kind)
 			for id: String in colors: town.animate_house_bounce(id,0.04)
@@ -1606,17 +1634,19 @@ func _after_edit(result: Dictionary, kind: String, rebuild_geometry: bool=true, 
 		_edit_polls=0
 		pending_modules.sync(town,kind in ["room","terrace","house"])
 		life.set_budget_hold(true)
-		life.begin_budget_sync()
-		town.request_budget_rebuild()
+		world_compiler.submit(town, life)
 		preview_key=""
-		if pluck_house.is_empty(): music.play_edit(kind)
-		else: music.Construction.house(music,pluck_house)
+		if pluck_house.is_empty() or kind == "door": _play_edit_feedback(kind, result, pluck_house)
+		else:
+			music.Construction.house(music,pluck_house)
+			_play_house_confirm(pluck_house, result)
 		save_delay=3.0
 		_refresh_ui()
 		_edit_request_ms=float(Time.get_ticks_usec()-started)/1000.0
 		edit_samples.append(_edit_request_ms)
 		return
 	if _edit_pending:
+		world_compiler.cancel(town)
 		life.cancel_budget_sync()
 		town.cancel_budget_rebuild()
 		_edit_pending=false
@@ -1626,7 +1656,7 @@ func _after_edit(result: Dictionary, kind: String, rebuild_geometry: bool=true, 
 		selected_house=""
 		place_panel.visible=false
 	town.clear_preview()
-	if tool==3: removal_info.text=REMOVAL_HINT
+	if tool==3: tool_options.set_status("removal", REMOVAL_HINT)
 	if rebuild_geometry: town.rebuild()
 	elif town.districts_visible: town._rebuild_districts()
 	town.touch.publish(town)
@@ -1634,10 +1664,13 @@ func _after_edit(result: Dictionary, kind: String, rebuild_geometry: bool=true, 
 	_rendered_terrain=state.terrain_strokes.duplicate(true)
 	life.set_budget_hold(false)
 	preview_key = ""
-	if pluck_house.is_empty(): music.play_edit(kind)
-	else: music.Construction.house(music,pluck_house)
+	if pluck_house.is_empty() or kind == "door": _play_edit_feedback(kind, result, pluck_house)
+	else:
+		music.Construction.house(music,pluck_house)
+		_play_house_confirm(pluck_house, result)
 	save_delay = 3.0
 	_refresh_ui()
+	preload("res://scripts/world/city_creation_guided_progression.gd").poll_stage_advance(self)
 	edit_samples.append(float(Time.get_ticks_usec()-started)/1000.0)
 	if _save_requested:
 		_save_requested=false
@@ -1655,17 +1688,16 @@ func _poll_edit_budget() -> void:
 		return
 	town.preview.set_meta("live_road_draft",road_drawing)
 	var started:=Time.get_ticks_usec()
+	world_compiler.poll(town, life)
 	var life_ready: bool=life.poll_budget_sync(false)
 	var spent: float=(Time.get_ticks_usec()-started)/1000.0
 	var render: Dictionary={"committed":false}
-	if spent<3.5: render=town.poll_budget_rebuild(3.5-spent,life_ready)
+	var staging_budget := 5.5
+	if spent < staging_budget: render = town.poll_budget_rebuild(staging_budget - spent, life_ready)
 	_edit_polls+=1
 	_edit_poll_max_ms=maxf(_edit_poll_max_ms,(Time.get_ticks_usec()-started)/1000.0)
 	if not bool(render.get("committed",false)): return
 	pending_modules.clear()
-	if float(render.get("work_ms",0.0)) > 2.2:
-		_life_commit_render=render
-		return
 	_finish_edit_publication(render,started)
 
 func _finish_edit_publication(render: Dictionary, started: int) -> void:
@@ -1673,7 +1705,6 @@ func _finish_edit_publication(render: Dictionary, started: int) -> void:
 		town.budget_rebuild.hold_retirement_this_frame()
 		if life.budget_sync_pending():town.budget_rebuild.retired_values.append(state._frontage_cache)
 	life.commit_budget_sync()
-	town.refresh_ecology()
 	town.touch.publish(town)
 	# State truth, visible/collision geometry and resident routes now describe
 	# the same latest revision. Until here every actor stayed at its real point.
@@ -1692,11 +1723,27 @@ func _finish_edit_publication(render: Dictionary, started: int) -> void:
 	_edit_report={"mode":"budget","revision":_edit_revision,"request_ms":_edit_request_ms,"poll_max_ms":_edit_poll_max_ms,"polls":_edit_polls,"latency_ms":(Time.get_ticks_usec()-_edit_started_usec)/1000.0,"life_prepare_ms":life.budget_prepare_ms,"life_commit_ms":life.budget_commit_ms,"render":render}
 	save_delay=3.0
 
+func _refresh_history_buttons() -> void:
+	if undo_button == null or redo_button == null: return
+	_update_history_button(undo_button, state._undo, "撤销", "Ctrl+Z")
+	_update_history_button(redo_button, state._redo, "重做", "Ctrl+Y / Ctrl+Shift+Z")
+
+func _update_history_button(button: Button, entries: Array, action: String, shortcut: String) -> void:
+	button.disabled = entries.is_empty()
+	button.modulate.a = 0.45 if button.disabled else 1.0
+	var description := "还没有可以%s的操作" % action if button.disabled else "%s · %s" % [action, entries.back().label]
+	button.tooltip_text = "%s · %s" % [description, shortcut]
+
 func _history(forward: bool) -> void:
+	if (state._redo if forward else state._undo).is_empty(): return
+	if has_meta("batch_edit"): get_meta("batch_edit").close()
 	_cancel_draft()
-	var result:Dictionary=state.redo() if forward else state.undo()
+	var result:Dictionary=state.redo(budgeted_edits) if forward else state.undo(budgeted_edits)
 	if result.ok:pending_modules.tracking=true
 	_after_edit(result, "history")
+	if result.ok and _edit_pending:
+		preload("res://scripts/visual/city_creation_pending_plants.gd").restore_history(self)
+		get_meta("road_tool").pending_roads.tick(self,true)
 
 func _cancel_draft() -> void:
 	if has_meta("road_tool"):get_meta("road_tool").reset()
@@ -1726,13 +1773,13 @@ func _cancel_draft() -> void:
 	district_link_start=""
 	candidate.clear()
 	preview_key = ""
-	if removal_info!=null: removal_info.text=REMOVAL_HINT
+	if tool_options!=null: tool_options.set_status("removal", REMOVAL_HINT)
 	if town != null: town.clear_preview()
 	if cancelled_house: _refresh_ui()
 
 func save_city() -> void:
 	if save_blocked:
-		_message("原作品读取失败，已保留原文件；当前试玩可继续编辑。")
+		_message("原存档读取失败，已保留原文件；当前城镇可继续编辑。")
 		return
 	if _edit_pending:
 		_save_requested=true
@@ -1755,6 +1802,8 @@ func _strum_house(id: String) -> bool:
 	return true
 
 func _toggle_light() -> void:
+	if has_meta("atmosphere_preset"):
+		remove_meta("atmosphere_preset")
 	_set_light_phase((light_phase+1)%3)
 
 func _toggle_microclimate()->void:
@@ -1767,6 +1816,8 @@ func _set_light_phase(value:int)->void:
 	evening = light_phase>=1
 	environment_rig.apply(light_phase)
 	town.set_light_phase(light_phase)
+	if weather_visual != null and weather_visual.has_method("force_refresh_materials"):
+		weather_visual.force_refresh_materials()
 	music.set_night(light_phase==2)
 	life.tram.set_night(light_phase==2)
 	if ambience != null: ambience.set_view(Vector2(focus.x,focus.z),zoom,light_phase)
@@ -1889,6 +1940,8 @@ func _on_quality_changed(events: Array) -> void:
 	music.update_quality(state,events)
 	_music_catalog_key=_music_catalog_signature()
 	for event: Dictionary in events: music.play_quality_upgrade(str(event.house_id),int(event.to))
+	if not events.is_empty():
+		preload("res://scripts/audio/city_creation_musical_feedback.gd").play(music, "quality_upgrade", Vector2(focus.x, focus.z))
 	if life.profile_tick:life.tick_profile.quality_music_us=Time.get_ticks_usec()-began;began=Time.get_ticks_usec()
 	if not events.is_empty():
 		var event: Dictionary=events[-1]
@@ -2104,6 +2157,7 @@ func _notification(what: int) -> void:
 			if _edit_pending:
 				# Closing may finish synchronously; never save stale journeys
 				# against new authored geometry or drop the last transaction.
+				world_compiler.cancel(town)
 				life.cancel_budget_sync()
 				town.cancel_budget_rebuild()
 				_edit_pending=false
@@ -2112,6 +2166,27 @@ func _notification(what: int) -> void:
 				life.set_budget_hold(false)
 			_capture_journeys()
 			if state.dirty: state.save_city(SAVE_PATH)
+
+func _exit_tree() -> void:
+	world_compiler.close(town)
+
+func _play_edit_feedback(kind: String, result: Dictionary, house_id: String = "") -> void:
+	var fb := preload("res://scripts/audio/city_creation_musical_feedback.gd")
+	var at := Vector2(focus.x, focus.z)
+	if kind == "road": fb.play(music, fb.road_motif(state, result), at)
+	elif kind == "door": fb.play(music, fb.door_motif(state, house_id, result, life._network if life != null else null), at)
+	elif kind == "terrace": fb.play(music, "plant_tap", at, 0.85)
+	elif kind == "water": fb.play(music, "water_tap", at)
+	else: music.play_edit(kind)
+
+func _play_house_confirm(house_id: String, result: Dictionary) -> void:
+	var fb := preload("res://scripts/audio/city_creation_musical_feedback.gd")
+	var idx: int = state._house_index(house_id)
+	var at := Vector2(focus.x, focus.z)
+	if idx >= 0:
+		var h: Dictionary = state.houses[idx]
+		at = Vector2(float(h.origin[0]), float(h.origin[1]))
+	fb.play(music, fb.house_motif(state, house_id, result, life._network if life != null else null), at, 0.85)
 
 func diagnostics() -> Dictionary:
 	var sorted := frame_samples.duplicate()

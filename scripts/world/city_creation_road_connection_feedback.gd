@@ -3,6 +3,7 @@ extends RefCounted
 const Fork=preload("res://scripts/world/city_creation_chemistry_preview.gd")
 const Network=preload("res://scripts/world/city_creation_network.gd")
 const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
+const CityStages=preload("res://scripts/world/city_creation_city_stages.gd")
 static func capture(network:RefCounted)->Dictionary:
  var result:Dictionary={}
  for id:String in network.connected_houses:
@@ -43,6 +44,14 @@ static func changes(city:RefCounted,before:Dictionary,after:Dictionary)->Array:
     entry=matches[0] if not matches.is_empty() else entries[0]
    rows.append(row(city,id,entry,false))
  return rows
+static func _min_dist_to_polyline(pt: Vector2, points: Array) -> float:
+ var best := INF
+ for seg_i in range(1, points.size()):
+  var pa: Vector2 = points[seg_i - 1]
+  var pb: Vector2 = points[seg_i]
+  best = minf(best, pt.distance_to(Geometry2D.get_closest_point_to_segment(pt, pa, pb)))
+ return best
+
 static func preview(source:RefCounted,request:Dictionary)->Array:
  if request.points.size()<2:return []
  var city:=Fork.fork(source)
@@ -56,10 +65,42 @@ static func preview(source:RefCounted,request:Dictionary)->Array:
  for house:Dictionary in city.houses:
   var id:=str(house.id);var nearest:Dictionary={};var distance:=2.5
   for entry:Dictionary in city.house_entrances(id):
-   for end:Vector2 in [request.points[0],request.points[-1]]:
-    var d:=end.distance_to(entry.wall_at)
-    if d<distance:distance=d;nearest=entry
+   var d := _min_dist_to_polyline(Vector2(entry.wall_at), request.points)
+   if d < distance:
+    distance = d
+    nearest = entry
   if nearest.is_empty():continue
-  var connected:=current.has(id)
-  rows.append(row(city,id,current[id] if connected else nearest,connected,true))
+  var connected_entries: Array = network.house_entrances_connected.get(id, [])
+  if connected_entries.is_empty():
+   rows.append(row(city,id,nearest,false,true))
+   continue
+  var ordered: Array[Dictionary] = []
+  var seen := {}
+  if current.has(id):
+   var pri: Dictionary = current[id]
+   var pkey := "%s:%d,%d" % [str(pri.get("cell_id", "")), int(pri.get("side", Vector2i.ZERO).x), int(pri.get("side", Vector2i.ZERO).y)]
+   seen[pkey] = true
+   ordered.append(pri)
+  for e: Dictionary in connected_entries:
+   var ekey := "%s:%d,%d" % [str(e.get("cell_id", "")), int(e.get("side", Vector2i.ZERO).x), int(e.get("side", Vector2i.ZERO).y)]
+   if not seen.has(ekey):
+    seen[ekey] = true
+    ordered.append(e)
+  if ordered.size() <= 1:
+   rows.append(row(city,id,ordered[0],true,true))
+   continue
+  var sc := CityStages.evaluate_building_scale(city, id, network)
+  var distinct_doors := int(sc.get("connected_doors", ordered.size()))
+  var large_full: bool = str(sc.get("tier", "cottage")) != "cottage" and bool(sc.get("access_satisfied", false)) and distinct_doors >= 2
+  var total_doors := ordered.size()
+  for idx in range(total_doors):
+   var e: Dictionary = ordered[idx]
+   var item := row(city, id, e, true, true)
+   var near_preview := _min_dist_to_polyline(Vector2(e.wall_at), request.points) < 2.5
+   if idx >= 1 or (large_full and near_preview):
+    if large_full and near_preview:
+     item.label = "预演 · 第%d门接通（大屋满载）" % distinct_doors
+    elif idx >= 1:
+     item.label = "预演 · 第%d门接通" % (idx + 1)
+   rows.append(item)
  return rows

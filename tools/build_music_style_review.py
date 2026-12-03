@@ -34,19 +34,26 @@ def build():
         if digest(summary_path) != metadata['sha256']:
             raise ValueError(f'Analysis changed: {summary_path}')
         summary = json.loads(summary_path.read_text(encoding='utf-8'))
-        if summary['source_sha256'] != song['source_id'] or digest(ROOT / song['source']) != song['source_id']:
+        scene = song.get('scene_intent', '') if metadata.get('status') == 'cuda_stem_alignment_measured' else ''
+        measured_id = summary['input_sha256'] if scene else summary['source_sha256']
+        if measured_id != song['source_id'] or digest(ROOT / song['source']) != song['source_id']:
             raise ValueError(f'Source/analysis mismatch: {song["name"]}')
-        lib, ess = summary['librosa'], summary['essentia']
-        centroid = float(lib['spectral_centroid_hz']['mean'][0])
-        onset = float(ess['onset_rate'])
         groups = stems.get(song['source_id'], {}).get('groups', {})
         ratios = {name: item['measurement']['relative_rms_db']
                   for name, item in groups.get('coarse_six', {}).get('kept', {}).items()}
         piano, guitar, drums, bass = (ratios.get(k, -100.) for k in ['piano', 'guitar', 'drums', 'bass'])
         era, confidence = 'mixed_reserve', '低：统计特征不能唯一识别历史风格'
-        reasons = [f'频谱质心均值 {centroid:.0f} Hz；起音率估计 {onset:.2f}/秒']
+        reasons = []
         scenes = []
-        if kinds.get(song['source_id'], 'music') != 'music':
+        if not scene:
+            centroid = float(summary['librosa']['spectral_centroid_hz']['mean'][0])
+            onset = float(summary['essentia']['onset_rate'])
+            reasons.append(f'频谱质心均值 {centroid:.0f} Hz；起音率估计 {onset:.2f}/秒')
+        if scene:
+            era, confidence = 'pastoral', '按曲名和初次编配暂归田园，风格与听感待整体听评'
+            scenes = [scene]
+            reasons = ['用户投递名所述场景；同曲分轨供隔离试玩。']
+        elif kinds.get(song['source_id'], 'music') != 'music':
             era, confidence = 'special', '沿用已登记的素材类别'
             scenes = ['专用素材储备，不进普通曲目自动池']
         elif song.get('prompt_assignment'):
@@ -97,7 +104,7 @@ def build():
             'reasons': reasons, 'model_slot_relative_rms_db': ratios,
             'analysis': metadata['path'], 'analysis_sha256': metadata['sha256'],
             'user_review': user, 'full_mix_user_verdict': user.get('verdict') if user else None,
-            'basis': 'verified offline measurements and explicitly confirmed provenance; no style recognition model or subjective listening',
+            'basis': 'filename scene intent and verified stem alignment' if scene else 'verified offline measurements and explicitly confirmed provenance; no style recognition model or subjective listening',
             'listening_approved': False, 'automatic_runtime_adoption': False})
     output = META / '音乐分类建议_20261104.json'
     output.write_text(json.dumps({'schema': 'music_style_scene_review_v1', 'policy':

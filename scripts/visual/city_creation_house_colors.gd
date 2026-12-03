@@ -44,6 +44,7 @@ static func era_palette(renderer,house:Dictionary,base:Array,custom:bool=false)-
 static func _colors(p: Array) -> Array[Color]:
 	var stone := Styles.wall_color("stone",p[0])
 	var tower: Color = p[1].lerp(Color("738078"),0.24)
+	var chimney_clay:=Color("b77a5d").lerp(p[1],.22)
 	return [p[0],p[1],p[2],p[0].darkened(0.06),p[0].darkened(0.08),p[0].lightened(0.045),
 		p[1].darkened(0.20),p[1].darkened(0.04),p[1].lightened(0.09),p[1].lightened(0.17),p[1].lightened(0.10),
 		p[2].lightened(0.13),p[2].darkened(0.20),stone,stone.lightened(0.12),stone.darkened(0.08),
@@ -51,8 +52,38 @@ static func _colors(p: Array) -> Array[Color]:
 		p[0].lerp(Color("c9c5ae"),0.72),p[0].lerp(Color.WHITE,0.60),tower,tower.darkened(0.18),
 		p[0].lerp(Color("d9c7a2"),.55),p[2].lerp(Color("94724e"),.35),p[0].lerp(Color("ecdfc5"),.7),
 		p[0].lerp(Color("e8ddbd"),.65),p[0].lerp(Color("b7ac96"),.6),p[0].lerp(Color("e7d9bd"),.3),p[1].lerp(p[2],.74),p[0].lerp(Color("dfcfb1"),.65),
-		p[2].lerp(Color("ad845b"),.48),p[2].lerp(Color("95653f"),.65)]
+		p[2].lerp(Color("ad845b"),.48),p[2].lerp(Color("95653f"),.65),
+		chimney_clay,chimney_clay.lightened(.095),p[0].lerp(chimney_clay,.29)]
 
+
+static var _era_palettes_cache: Dictionary = {}
+static var _lookup_cache: Dictionary = {}
+
+static func _standard_palettes(renderer, house: Dictionary) -> Array:
+	var era: String = renderer.state.house_era(house)
+	if _era_palettes_cache.has(era):
+		return _era_palettes_cache[era]
+	var palettes: Array = []
+	for index in range(4 + FINISHES.size()):
+		var base := era_palette(renderer, house, _palette(renderer, index))
+		palettes.append(_colors(base))
+	_era_palettes_cache[era] = palettes
+	return palettes
+
+static func _cached_lookup(era: String, current: int, pal: Array) -> Dictionary:
+	var ckey := era + ":" + str(current)
+	if _lookup_cache.has(ckey):
+		return _lookup_cache[ckey]
+	var lookup: Dictionary = {}; var vertex_lookup: Dictionary = {}; var ambiguities: Array = []
+	for index in range(pal.size()):
+		for vertex: bool in [false, true]:
+			var table: Dictionary = vertex_lookup if vertex else lookup
+			var key: int = vertex_color(pal[index]) if vertex else pal[index].to_abgr32()
+			if table.has(key): ambiguities.append({"a": table[key], "b": index, "vertex": vertex})
+			table[key] = index
+	var entry := {"lookup": lookup, "vertex_lookup": vertex_lookup, "ambiguities": ambiguities}
+	_lookup_cache[ckey] = entry
+	return entry
 
 static func prepare(renderer,root:Node3D,house:Dictionary,budget_ms:float=0.)->bool:
 	var started:=Time.get_ticks_usec()
@@ -60,24 +91,28 @@ static func prepare(renderer,root:Node3D,house:Dictionary,budget_ms:float=0.)->b
 	if root.has_meta("house_color_pending"):
 		job=root.get_meta("house_color_pending")
 	else:
-		var palettes: Array = []
-		for index in range(4+FINISHES.size()):
-			var base := era_palette(renderer,house,_palette(renderer,index))
-			palettes.append(_colors(base))
-		palettes.append(_colors(era_palette(renderer,house,base_palette(renderer,house),house.has("custom_colors"))))
+		var palettes: Array = _standard_palettes(renderer, house).duplicate(false)
 		var current: int = _index(house)
-		var lookup:Dictionary={};var vertex_lookup:Dictionary={};var ambiguities:Array=[]
-		for index in range(palettes[current].size()):
-			for vertex:bool in [false,true]:
-				var table:Dictionary=vertex_lookup if vertex else lookup
-				var key:int=vertex_color(palettes[current][index]) if vertex else palettes[current][index].to_abgr32()
-				if table.has(key):ambiguities.append({"a":table[key],"b":index,"vertex":vertex})
-				table[key]=index
+		var lookup: Dictionary; var vertex_lookup: Dictionary; var ambiguities: Array
+		if house.has("custom_colors"):
+			palettes.append(_colors(era_palette(renderer,house,base_palette(renderer,house),true)))
+			lookup = {}; vertex_lookup = {}; ambiguities = []
+			for index in range(palettes[current].size()):
+				for vertex:bool in [false,true]:
+					var table:Dictionary=vertex_lookup if vertex else lookup
+					var key:int=vertex_color(palettes[current][index]) if vertex else palettes[current][index].to_abgr32()
+					if table.has(key):ambiguities.append({"a":table[key],"b":index,"vertex":vertex})
+					table[key]=index
+		else:
+			palettes.append(palettes[current])
+			var cached := _cached_lookup(renderer.state.house_era(house), current, palettes[current])
+			lookup = cached.lookup; vertex_lookup = cached.vertex_lookup; ambiguities = cached.ambiguities
 		var buffers: Array = []
 		var material_rows: Array = []
 		var style_rows: Array = []
+		var nodes: Array = root.get_meta("_baked_meshes") if root.has_meta("_baked_meshes") else root.find_children("*","MeshInstance3D",true,false)
 		job={"palettes":palettes,"current":current,"lookup":lookup,"vertex_lookup":vertex_lookup,"ambiguities":ambiguities,"buffers":buffers,"materials":material_rows,
-			"style_rows":style_rows,"bytes":0,"elapsed_us":0,"nodes":root.find_children("*","MeshInstance3D",true,false),"cursor":0}
+			"style_rows":style_rows,"bytes":0,"elapsed_us":0,"nodes":nodes,"cursor":0}
 		root.set_meta("house_color_pending",job)
 	while job.cursor<job.nodes.size():
 		_prepare_mesh(renderer,job.nodes[job.cursor],job)
@@ -85,11 +120,12 @@ static func prepare(renderer,root:Node3D,house:Dictionary,budget_ms:float=0.)->b
 		if budget_ms>0. and float(Time.get_ticks_usec()-started)/1000.>=budget_ms and job.cursor<job.nodes.size():
 			job.elapsed_us+=Time.get_ticks_usec()-started
 			return false
-	for node:Node in root.find_children("*","Node",true,false):
-		if not node.has_meta("style_details"):continue
-		var parts:Array=node.get_meta("style_details");var recipes:=PackedInt32Array()
-		for part:Dictionary in parts:recipes.append(int(job.lookup.get(part.color.to_abgr32(),-1)))
-		job.style_rows.append({"node":node,"parts":parts,"recipes":recipes})
+	if not root.has_meta("_baked_meshes"):
+		for node:Node in root.find_children("*","Node",true,false):
+			if not node.has_meta("style_details"):continue
+			var parts:Array=node.get_meta("style_details");var recipes:=PackedInt32Array()
+			for part:Dictionary in parts:recipes.append(int(job.lookup.get(part.color.to_abgr32(),-1)))
+			job.style_rows.append({"node":node,"parts":parts,"recipes":recipes})
 	job.elapsed_us+=Time.get_ticks_usec()-started
 	var elapsed:float=float(job.elapsed_us)/1000.
 	root.set_meta("house_color_cache",{"authoring":_authoring(house),"buffers":job.buffers,"materials":job.materials,
@@ -124,19 +160,64 @@ static func _prepare_mesh(renderer,node:MeshInstance3D,job:Dictionary)->void:
 			node.material_override = owned
 			material_rows.append({"node":node,"material":owned,"recipe":recipe,"shader":true,"parameter":parameter})
 	if not node.mesh is ArrayMesh:return
-	for surface in range(node.mesh.get_surface_count()):
-		var mesh := node.mesh as ArrayMesh
+	var rle_runs: Variant = node.get_meta("_batch_color_runs") if node.has_meta("_batch_color_runs") else null
+	var surface_runs: Dictionary = node.get_meta("_surface_color_runs") if node.has_meta("_surface_color_runs") else {}
+	var mesh := node.mesh as ArrayMesh
+	for surface in range(mesh.get_surface_count()):
+		var smat: Material = material if material != null else mesh.surface_get_material(surface)
+		if smat != null and (smat.has_meta("creation_facade_glass") or bool(smat.get_meta("creation_fixed_color", false)) or bool(smat.get_meta("creation_phase_lamp", false))):
+			continue
+		if material == null and smat is ShaderMaterial and smat.shader in [renderer.JoinedRoofShader, renderer.Clockwork.Brick]:
+			var parameter := "brick_color" if smat.shader == renderer.Clockwork.Brick else "roof_color"
+			var roof_color: Color = smat.get_shader_parameter(parameter)
+			var s_recipe: int = lookup.get(roof_color.to_abgr32(), -1)
+			if s_recipe >= 0:
+				var owned := smat.duplicate() as ShaderMaterial
+				mesh.surface_set_material(surface, owned)
+				material_rows.append({"node": node, "material": owned, "recipe": s_recipe, "shader": true, "parameter": parameter})
+			continue
 		var format := mesh.surface_get_format(surface)
 		if not (format & Mesh.ARRAY_FORMAT_COLOR): continue
-		var arrays: Array = mesh.surface_get_arrays(surface)
-		var original: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		var count := original.size()
+		var count: int = mesh.surface_get_array_len(surface)
 		var vertex_recipes := PackedInt32Array()
 		vertex_recipes.resize(count)
 		var changes := 0
-		for vertex in range(count):
-			vertex_recipes[vertex] = int(job.vertex_lookup.get(original[vertex].to_abgr32(),-1))
-			if vertex_recipes[vertex] >= 0: changes += 1
+		var used_rle := false
+		if surface_runs.has(surface):
+			var packed_runs: PackedInt32Array = surface_runs[surface]
+			var total_run := 0
+			for ri in range(0, packed_runs.size(), 2): total_run += packed_runs[ri]
+			if total_run == count:
+				used_rle = true
+				var cursor := 0
+				for ri in range(0, packed_runs.size(), 2):
+					var run_len: int = packed_runs[ri]
+					var recipe: int = int(job.vertex_lookup.get(packed_runs[ri + 1], -1))
+					if recipe >= 0:
+						changes += run_len
+					for k in range(cursor, cursor + run_len):
+						vertex_recipes[k] = recipe
+					cursor += run_len
+		elif rle_runs != null and surface == 0:
+			var total_run := 0
+			for run: Array in rle_runs: total_run += int(run[0])
+			if total_run == count:
+				used_rle = true
+				var cursor := 0
+				for run: Array in rle_runs:
+					var run_len: int = run[0]
+					var recipe: int = int(job.vertex_lookup.get(int(run[1]), -1))
+					if recipe >= 0:
+						changes += run_len
+					for k in range(cursor, cursor + run_len):
+						vertex_recipes[k] = recipe
+					cursor += run_len
+		if not used_rle:
+			var arrays: Array = mesh.surface_get_arrays(surface)
+			var original: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for vertex in range(count):
+				vertex_recipes[vertex] = int(job.vertex_lookup.get(original[vertex].to_abgr32(),-1))
+				if vertex_recipes[vertex] >= 0: changes += 1
 		if changes == 0: continue
 		var raw: Dictionary = RenderingServer.mesh_get_surface(mesh.get_rid(),surface)
 		var source: PackedByteArray = raw.attribute_data

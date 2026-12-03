@@ -2,7 +2,7 @@ extends SceneTree
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Renderer=preload("res://scripts/visual/city_creation_renderer.gd")
 const Bed=preload("res://scripts/visual/city_creation_shore_road_bed.gd")
-const OldBed=preload("res://tests/fixtures/published_baselines/road_install_stages_20261106/reference/shore_road_bed.gd")
+const OldBed=preload("res://验证记录/PlayTest/road_install_stages_20261106/reference/shore_road_bed.gd")
 const Triangles=preload("res://scripts/visual/city_creation_road_triangle_data.gd")
 const Fixture=preload("res://tools/fixtures/city_creation_shore_road_fixture.gd")
 var checks:=0

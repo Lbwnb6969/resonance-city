@@ -9,7 +9,7 @@ func _ready()->void:
 func refresh()->void:
 	var city=demo.state;disabled=not Plan.unlocked(city) or demo.edit_pending() or demo.gallery.busy
 	set_pressed_no_signal(city.creative_settings.get("presentation",{}).get(Plan.FIELD,false));text="广场木花架与涌泉 · "+("已得" if Plan.unlocked(city) else "Lv.3可选")
-	tooltip_text="新账期等级3可选，暂停保留。净空足够的石板广场添葡萄藤木花架与八角涌泉；真实居民可停留，零经营点。随本项或自动装饰收起，保留原铺装与空间资格。"
+	tooltip_text="轻经营达到 Lv.3 后可选，暂停经营也会保留。净空足够的石板广场添葡萄藤木花架与八角涌泉；居民可在此停留，随时可收起。"
 func change(value:bool)->void:
 	var result:=Plan.set_enabled(demo.state,value)
 	if result.ok and not result.get("no_op",false):demo._after_edit(result,"history")

@@ -1,6 +1,7 @@
 extends Node3D
 const SafeInstances = preload("res://scripts/visual/city_creation_safe_instances.gd")
 const Weather=preload("res://scripts/world/city_creation_microclimate.gd")
+const AtmospherePresets=preload("res://scripts/visual/city_creation_atmosphere_presets.gd")
 const ShaderSource=preload("res://scripts/visual/shaders/creation_microclimate.gdshader")
 var demo
 var particles:MultiMeshInstance3D
@@ -21,16 +22,16 @@ func setup(owner)->void:
 func update()->void:
 	var mode:=str(demo.state.microclimate);var renderer:int=demo.town.get_instance_id()
 	if demo.edit_pending():return
-	var key:Array=[renderer,demo.town.ground_material,demo.town.water_material,demo.town.path_edge.material,demo.town.meadow.materials.values(),demo.town.foliage._materials.values()]
+	var preset_id := AtmospherePresets.active_id(demo)
+	var key:Array=[renderer,demo.town.ground_material,demo.town.water_material,demo.town.path_edge.material,demo.town.meadow.materials.values(),demo.town.foliage._materials.values(),int(demo.light_phase),preset_id]
 	if mode!=_mode or renderer!=_renderer:
 		_mode=mode;_renderer=renderer;_center=Vector2.INF
-		var index:=Weather.IDS.find(mode)
-		if index>=0:demo._set_light_phase(Weather.LIGHTS[index])
 	if key!=_material_key or str(material.get_meta("mode",""))!=mode:
 		_material_key=key;_apply_materials();material.set_meta("mode",mode)
 	var at:=Vector2(demo.focus.x,demo.focus.z)
-	if _center==Vector2.INF or _center.distance_squared_to(at)>36. or _revision!=demo.state.revision:
-		_center=at.snapped(Vector2.ONE*4.);_revision=demo.state.revision;_prepare()
+	var cid: int = demo.state.get_instance_id()
+	if _center==Vector2.INF or _center.distance_squared_to(at)>36. or _revision!=cid:
+		_center=at.snapped(Vector2.ONE*4.);_revision=cid;_prepare()
 	particles.visible=mode in Weather.IDS
 	particles.multimesh.visible_instance_count=64 if mode=="spring_breeze" else particles.multimesh.instance_count
 	material.set_shader_parameter("music_clock",demo.music._playback_clock())
@@ -42,6 +43,15 @@ func restore_phase(phase:int)->void:
 	_mode=str(demo.state.microclimate);_renderer=demo.town.get_instance_id()
 	_center=Vector2.INF;_material_key=null;_revision=-1
 	demo._set_light_phase(phase)
+
+func sync_mode_without_phase_override(mode:String)->void:
+	_mode=mode;_material_key=null
+
+func force_refresh_materials()->void:
+	_material_key=null
+	if demo!=null and demo.town!=null and demo.state!=null:
+		_mode=str(demo.state.microclimate)
+		_apply_materials()
 
 func _prepare()->void:
 	var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.use_custom_data=true
@@ -58,11 +68,34 @@ func _prepare()->void:
 
 func _apply_materials()->void:
 	var index:=Weather.IDS.find(_mode);material.set_shader_parameter("weather",maxi(0,index))
-	var gold:=1. if _mode=="autumn_gold" else 0.
+	var preset_id := AtmospherePresets.active_id(demo)
+	var cfg: Dictionary = AtmospherePresets.spec(preset_id)
+	var gold:=1. if _mode=="autumn_gold" or preset_id=="autumn_harvest" else 0.
+	var alpine:=float(cfg.get("alpine_tint", 0.0))
+	var warm_night:=float(cfg.get("warm_night", 0.0))
+	var rain := 1. if _mode=="sun_shower" else 0.
+	var haze := AtmospherePresets.valley_haze_for(preset_id, int(demo.light_phase), gold)
 	var materials:Array=[demo.town.ground_material,demo.town.water_material,demo.town.path_edge.material]
+	if demo.town.valley != null:
+		if demo.town.valley.ground_material != null: materials.append(demo.town.valley.ground_material)
+		if demo.town.valley.water_material != null: materials.append(demo.town.valley.water_material)
 	for entry:Material in demo.town.meadow.materials.values():materials.append(entry)
 	for entry:Material in materials:
-		if entry is ShaderMaterial:entry.set_shader_parameter("season_gold",gold)
+		if entry is ShaderMaterial:
+			entry.set_shader_parameter("season_gold",gold)
+			entry.set_shader_parameter("alpine_tint",alpine)
 	for entry:Material in demo.town.foliage._materials.values():
-		if entry is ShaderMaterial:entry.set_shader_parameter("season_gold",gold)
-	if demo.town.water_material!=null:demo.town.water_material.set_shader_parameter("season_rain",1. if _mode=="sun_shower" else 0.)
+		if entry is ShaderMaterial:
+			entry.set_shader_parameter("season_gold",gold)
+			entry.set_shader_parameter("alpine_tint",alpine)
+	if demo.town.valley != null and demo.town.valley.ground_material != null:
+		demo.town.valley.ground_material.set_shader_parameter("valley_haze_color", Vector3(haze.r, haze.g, haze.b))
+		var sky_hor: Color = demo.environment_rig.sky_material.sky_horizon_color if demo.environment_rig != null and demo.environment_rig.sky_material != null else haze
+		if demo.town.valley.vista_layers != null and demo.town.valley.vista_layers.has_method("sync_atmosphere"):
+			demo.town.valley.vista_layers.sync_atmosphere(haze, sky_hor, gold, alpine, int(demo.light_phase))
+	for water_mat:ShaderMaterial in [demo.town.water_material, demo.town.valley.water_material if demo.town.valley != null else null]:
+		if water_mat!=null:
+			water_mat.set_shader_parameter("season_rain",rain)
+			water_mat.set_shader_parameter("warm_night",warm_night)
+	for road_mat:ShaderMaterial in [demo.town._shared_road_material(),demo.town.promenade.road_material()]:
+		if road_mat!=null:road_mat.set_shader_parameter("season_rain",rain)

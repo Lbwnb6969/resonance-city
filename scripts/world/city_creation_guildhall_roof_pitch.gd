@@ -46,7 +46,7 @@ static func for_house(city,h:Dictionary)->Dictionary:
   var outer:=side*span*.5;var inner:=side*(span*.5-.10);var wing_slope:=.28*gain/((wing+.14)*.5)
   Cut._closed_band(parts,"GuildPitchWingSideWall",[Vector3(outer,.001,-.90),Vector3(outer,.001,.90),Vector3(inner,.001,.90),Vector3(inner,.001,-.90)],[.061+.07*wing_slope,.061+.07*wing_slope,.061+.17*wing_slope,.061+.17*wing_slope])
  # Original front base -1.70 and Y scale 1.42 are baked only into the new cover.
- _roof(parts,"GuildPitchPorchTileRoof",1.60,.63,.3482,.3976*gain,0.,1.365,.3022)
+ _roof(parts,"GuildPitchPorchTileRoof",1.60,.63,.3482,.3976*gain,float(plan.get("portico_x",0.)),1.365,.3022)
  var pose:=Transform3D(Basis(Vector3.UP,float(plan.yaw)),Vector3(plan.center.x,plan.y,plan.center.y));result.pose=pose
  var high:=-INF;var low:=Vector2(INF,INF);var top:=Vector2(-INF,-INF)
  for cell:Dictionary in h.cells:

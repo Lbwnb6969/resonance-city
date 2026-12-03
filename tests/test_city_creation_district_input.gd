@@ -47,6 +47,7 @@ func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	demo = Scene.instantiate()
 	demo.persistence = false
+	demo.start_empty = false
 	root.add_child(demo)
 	await physics_frame
 	await process_frame
@@ -57,7 +58,7 @@ func _run() -> void:
 	demo.zoom = 40.0
 	demo._update_camera()
 	await _key(KEY_8)
-	_expect(demo.tool == 7 and demo.district_panel.visible and demo.town.districts_layer.visible, "8 selects the district tool, its edit panel, and district map layer")
+	_expect(demo.tool == 7 and demo.tool_options.has_option("DistrictStyle") and demo.town.districts_layer.visible, "8 selects the district tool, its option store, and district map layer")
 	var before: int = demo.state.revision
 	var baseline_houses: Array = demo.state.houses.duplicate(true)
 	var baseline_roads: Array = demo.state.roads.duplicate(true)
@@ -77,9 +78,8 @@ func _run() -> void:
 	var selected_revision: int = demo.state.revision
 	await _stroke([Vector3(-8, 0, -1)])
 	_expect(demo.state.revision == selected_revision and demo.state.districts.size() == 1 and demo.selected_district == id, "Clicking an existing district selects it rather than stacking another")
-	demo.district_style_picker.select(1)
-	demo.district_style_picker.item_selected.emit(1)
-	_expect(demo.state.districts[0].style == "deep" and demo.state.revision == selected_revision + 1, "Style picker edits the selected district in one reversible transaction")
+	demo.tool_options.select("DistrictStyle", 1)
+	_expect(demo.state.districts[0].style == "deep" and demo.state.revision == selected_revision + 1, "Style option store edits the selected district in one reversible transaction")
 	demo.district_name.text = "门前深流"
 	demo.district_name.text_submitted.emit(demo.district_name.text)
 	_expect(demo.state.districts[0].name == "门前深流", "Submitting the name edits the real selected district")
@@ -89,10 +89,10 @@ func _run() -> void:
 	await _key(KEY_Z, true)
 	_expect(demo.tool == 7 and demo.state.revision == named_revision, "District name focus isolates tool and undo shortcuts")
 	demo.district_name.release_focus()
-	_expect(demo.district_description.text.contains("可沿路抵达") and demo.district_description.text.contains("面包坊") and demo.district_description.text.contains("演奏庭"), "Selected district reports actual member roles and road-based service reach")
+	_expect(demo.tool_options.get_status("district_description").contains("可沿路抵达") and demo.tool_options.get_status("district_description").contains("面包坊") and demo.tool_options.get_status("district_description").contains("演奏庭"), "Selected district reports actual member roles and road-based service reach")
 	_expect(demo._district_home_has_service("h3", "bakery") and demo._district_home_has_service("h3", "venue"), "Service reach includes real connected destinations outside the selected district")
 	await _stroke([Vector3(9, 0, 3)])
-	_expect(demo.state.districts.size() == 2 and not demo._district_home_has_service("h6", "bakery") and demo.district_description.text.contains("面包坊 0 / 1"), "A painted right-bank residence stays unable to reach services without a real bridge")
+	_expect(demo.state.districts.size() == 2 and not demo._district_home_has_service("h6", "bakery") and demo.tool_options.get_status("district_description").contains("面包坊 0 / 1"), "A painted right-bank residence stays unable to reach services without a real bridge")
 	await _key(KEY_Z, true)
 	await _stroke([Vector3(-8, 0, -1)])
 	await _stroke([Vector3(-8, 0, -1), Vector3(-4, 0, -1)])
@@ -104,7 +104,7 @@ func _run() -> void:
 	_expect(demo.state.districts.size() == 2 and demo.state.districts[-1] == second, "Undo restores the complete removed district")
 	await _stroke([Vector3(-14, 0, 7), Vector3(-11, 0, 7)], true)
 	await _key(KEY_1)
-	_expect(not demo.district_panel.visible and not demo.district_drawing and demo.district_points.is_empty() and not demo.town.districts_layer.visible, "Leaving district tool clears drawing, options, and district map layer")
+	_expect(demo.tool == 0 and not demo.district_drawing and demo.district_points.is_empty() and not demo.town.districts_layer.visible, "Leaving district tool clears drawing, options, and district map layer")
 	demo.queue_free()
 	await process_frame
 	await create_timer(0.15).timeout

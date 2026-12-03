@@ -4,7 +4,7 @@ const Scene=preload("res://scenes/city_creation.tscn")
 const State=preload("res://scripts/world/city_creation_state.gd")
 const Mask=preload("res://scripts/visual/city_creation_grass_mask.gd")
 const OUT="res://验证记录/草甸综合色_2026-10-16"
-const SOURCES=["res://scripts/visual/shaders/creation_meadow_palette.gdshaderinc","res://scripts/visual/shaders/creation_lawn.gdshader"]
+const SOURCES=["res://scripts/visual/shaders/creation_meadow_palette.gdshaderinc","res://scripts/visual/shaders/creation_meadow_blades.gdshaderinc","res://scripts/visual/shaders/creation_short_lawn.gdshader","res://scripts/visual/shaders/creation_lawn.gdshader"]
 const VIEWS=[{"id":"01_默认河湾全景","focus":Vector3(-3,.7,0),"zoom":28.0,"yaw":.62,"pitch":.78},{"id":"02_草地与街屋近景","focus":Vector3(-2,.2,5.5),"zoom":9.0,"yaw":.62,"pitch":.74}]
 var demo
 var checks:Array=[]
@@ -81,7 +81,7 @@ func _meadow_checks()->void:
 	var triangles:int=arrays[Mesh.ARRAY_INDEX].size()/3
 	var radius:=0.0
 	for vertex:Vector3 in vertices: radius=maxf(radius,Vector2(vertex.x,vertex.z).length())
-	var shader:String=FileAccess.get_file_as_string("res://scripts/visual/shaders/creation_lawn.gdshader")
+	var shader:String=FileAccess.get_file_as_string("res://scripts/visual/shaders/creation_meadow_blades.gdshaderinc")
 	var factor_pattern:=RegEx.new();factor_pattern.compile("sqrt\\(detail\\)\\*mix\\(([0-9.]+),1\\.0,edge_height\\)")
 	var factor_match:RegExMatch=factor_pattern.search(shader)
 	var edge_factor:float=float(factor_match.get_string(1)) if factor_match!=null else -1

@@ -14,7 +14,7 @@ func center(house:Dictionary)->Vector3:
 func handle(owner,event:InputEvent)->bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE and (dragging or not owner.selected.is_empty()):dragging=false;owner.close();return true
-		if event.keycode in [KEY_J,KEY_L,KEY_F1,KEY_V] or event.ctrl_pressed and event.keycode in [KEY_Z,KEY_Y,KEY_O]:dragging=false;owner.close()
+		if event.keycode in [KEY_J,KEY_L,KEY_F1,KEY_V] or event.ctrl_pressed and event.keycode == KEY_O:dragging=false;owner.close()
 	if owner.demo.tool not in [0,4]:return false
 	if dragging and event is InputEventMouseMotion:finish=event.position;owner.demo.pointer=finish;owner.queue_redraw();return true
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT:return false

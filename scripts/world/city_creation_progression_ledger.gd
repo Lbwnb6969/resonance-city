@@ -64,8 +64,12 @@ static func _merge_baseline(policy:Dictionary,other:Dictionary)->void:
 static func skip_counts(city:RefCounted,policy:Dictionary)->void:
 	var counts:=Epoch.baseline(city)
 	preload("res://scripts/world/city_creation_paused_counter_history.gd").merge(counts,preload("res://scripts/world/city_creation_paused_counter_history.gd").flush(city))
-	for key:String in policy.receipts:counts[key]=maxi(int(counts.get(key,0)),int(policy.receipts[key]))
-	for key:String in counts:policy.baseline[key]=maxi(int(policy.baseline.get(key,0)),int(counts[key]))
+	merge_skipped_counts(city,policy,counts)
+
+static func merge_skipped_counts(city:RefCounted,policy:Dictionary,counts:Dictionary)->void:
+	const History=preload("res://scripts/world/city_creation_paused_counter_history.gd")
+	History.merge(policy.baseline,counts)
+	History.merge(policy.baseline,policy.receipts)
 	# Latest history snapshots carry prior off-period high water without a history scan.
 	for stack:Array in [city._undo,city._redo]:
 		if stack.is_empty():continue

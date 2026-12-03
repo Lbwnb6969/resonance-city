@@ -6,24 +6,28 @@ const Contact=preload("res://scripts/visual/shaders/creation_contact.gdshader")
 const LegendaryPlan=preload("res://scripts/world/city_creation_legendary_wonder_plan.gd")
 const Legendary=preload("res://scripts/visual/city_creation_legendary_wonders.gd")
 const Ground=preload("res://scripts/visual/city_creation_placed_landmark_mesh.gd")
+const PhaseLamp=preload("res://scripts/visual/city_creation_phase_lamp.gd")
 var demo
 var epoch:Array=[]
 var layers:Array[Node3D]=[]
 var crowns:Array[Node3D]=[]
 var ground_landmarks:Array[Node3D]=[]
 var elapsed:=0.
+var last_light_phase:=-1
 func setup(owner)->void:
 	demo=owner;name="StreetWonders";demo.add_child(self);demo.set_meta("street_wonders",self)
 func _process(delta:float)->void:
 	elapsed+=delta
 	for crown:Node3D in crowns:Legendary.animate(crown,elapsed)
-	for landmark:Node3D in ground_landmarks:Ground.animate(landmark,elapsed)
+	for landmark:Node3D in ground_landmarks:Ground.animate(landmark,elapsed,int(demo.light_phase))
+	if demo!=null and int(demo.light_phase)!=last_light_phase:
+		last_light_phase=int(demo.light_phase);PhaseLamp.apply(self,last_light_phase)
 	var city:RefCounted=demo.state
 	# A reused Life route generation can advance before its spatial publication.
 	# Keep the previous scenery until the same revision's region graph is ready.
 	if city.CreationPolicy.is_free(city) and city._region_network_revision!=city.revision:return
 	var key:=[city.get_instance_id(),city.revision,city._wish_epoch,LegendaryPlan.progress_key(city)]
-	if epoch==key or demo.life.last_revision!=city.revision:return
+	if demo.edit_pending() or demo._edit_ui_pending or epoch==key or demo.life.last_revision!=city.revision:return
 	epoch=key;rebuild(city)
 func rebuild(city:RefCounted)->void:
 	var began:=Time.get_ticks_usec()
@@ -53,6 +57,7 @@ func rebuild(city:RefCounted)->void:
 			if crown!=null:layers.append(crown);crowns.append(crown)
 	for row:Dictionary in city.placed_landmarks:
 		var node:=Ground.build(self,row);ground_landmarks.append(node);layers.append(node)
+	last_light_phase=int(demo.light_phase);PhaseLamp.apply(self,last_light_phase)
 	set_meta("legendary_plan",wonders)
 	set_meta("plan",plan)
 	set_meta("rebuild_stats",{"total_ms":(Time.get_ticks_usec()-began)/1000.,"pockets":plan.pockets.size(),"pocket_mesh_templates":1 if automatic and not plan.pockets.is_empty() else 0})
@@ -66,14 +71,14 @@ func _contact(parent:Node3D,size:Vector2,offset:Vector3=Vector3.ZERO)->void:
 func _lamp(parent:Node3D,at:Vector3,stone:bool=false)->void:
 	var r=demo.town;var base:Material=_stone("b9ac91") if stone else r._material(Color("785d42"))
 	r._cylinder(parent,.055,.075,.36,at+Vector3.UP*.18,base,8)
-	var warm:Material=preload("res://scripts/visual/city_creation_phase_lamp.gd").material(r,Color("e9bd6e"),Color("c68f47"),.22)
+	var warm:Material=PhaseLamp.material(r,Color("f4daa4"),Color("ffca72"),1.15)
 	r._box(parent,Vector3(.11,.13,.11),at+Vector3.UP*.41,warm)
 	r._box(parent,Vector3(.20,.045,.20),at+Vector3.UP*.50,base)
 	parent.set_meta("water_lamp",at+Vector3.UP*.41)
 func _pier(row:Dictionary)->void:
 	var r=demo.town;var root:=_root("WatersidePier_"+str(row.house_id),row,Vector3(row.at.x,row.y,row.at.y),row.yaw)
-	var length:=float(row.length);var wood:Material=r._material(Color("98724f"));wood.roughness=.94
-	var pale:Material=r._material(Color("b18a60"));pale.roughness=.94
+	var length:=float(row.length);var wood:Material=Wall.source(Color("98724f"),null,"component",Wall.Kind.TIMBER)
+	var pale:Material=Wall.source(Color("b18a60"),null,"component",Wall.Kind.TIMBER)
 	_contact(root,Vector2(1.12,.8),Vector3(0,-.075,-length*.5))
 	r._box(root,Vector3(.93,.10,.43),Vector3(0,-.04,-length*.5),_stone("b3aa8d"))
 	for x:float in [-.31,.31]:r._box(root,Vector3(.08,.12,length+.12),Vector3(x,-.025,0),wood)
@@ -84,6 +89,7 @@ func _pier(row:Dictionary)->void:
 	for z:float in [-length*.27,length*.36]:
 		for x:float in [-.37,.37]:r._cylinder(root,.045,.06,.64,Vector3(x,-.16,z),wood,8)
 	_lamp(root,Vector3(.36,.10,length*.36))
+	preload("res://scripts/visual/city_creation_bridge_waterfront_craft.gd").enrich_waterside_pier(r,root,length)
 	r._merge_meshes(root)
 func _bloom(parent:Node3D,at:Vector3,index:int)->void:
 	var r=demo.town;var leaf:Material=r._material(Color("648051"));var flower:Material=r._material(Color("e5a16f") if index%2==0 else Color("a3abd1"))

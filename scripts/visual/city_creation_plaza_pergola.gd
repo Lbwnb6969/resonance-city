@@ -33,4 +33,6 @@ static func build(owner,row:Dictionary)->void:
 			var at:=Vector3(lerpf(-1.18,1.18,float(i)/3.),2.78,1.32).rotated(Vector3.UP,side*PI*.5);var leaf:=MeshInstance3D.new();leaf.mesh=r.foliage.parts("shrub",posmod(i,3)).canopy;leaf.material_override=r.foliage.material("canopy");leaf.scale=Vector3(.24,.24,.28);leaf.position=at;root.add_child(leaf)
 			if i in [0,3]:
 				var drop:MeshInstance3D=leaf.duplicate();root.add_child(drop);drop.position=at-Vector3.UP*.26;drop.scale=Vector3(.15,.40,.15)
-	_basin(r,root,stone,water);r._merge_meshes(root,false);root.set_meta("collision_footprints",row.feet);root.set_meta("derived_only",true)
+	_basin(r,root,stone,water);r._merge_meshes(root,false)
+	preload("res://scripts/visual/city_creation_linen_canopy_craft.gd").drape_plaza_pergola(root)
+	root.set_meta("collision_footprints",row.feet);root.set_meta("derived_only",true)

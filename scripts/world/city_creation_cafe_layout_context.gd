@@ -11,6 +11,7 @@ var _cache: Dictionary = {}
 var _contexts: Dictionary = {}
 const Surface=preload("res://scripts/world/city_creation_activity_surface.gd")
 const Deck=preload("res://scripts/world/city_creation_tea_deck_plan.gd")
+const Obstacles=preload("res://scripts/world/city_creation_entry_obstacles.gd")
 var terrain_aware:=true
 func planar_layout(city,id:String)->Dictionary:
 	var planar=get_script().new();planar.terrain_aware=false;return planar.layout(city,id)
@@ -20,12 +21,21 @@ func snapshot_city(city:RefCounted)->Dictionary:
 	var key:=city.get_instance_id();var plans:Dictionary={};var prefix:=str(key)+":"
 	for plan_key:String in _cache:
 		if plan_key.begins_with(prefix):plans[plan_key.trim_prefix(prefix)]=_cache[plan_key].duplicate(true)
-	var context:Dictionary=_contexts.get(key,{}).duplicate(true);context.erase("owner")
+	var context:Dictionary=_contexts.get(key,{}).duplicate(true)
+	context.erase("owner")
+	context.erase("obstacle_index")
 	return {"context":context,"plans":plans}
 
+func snapshot_plans_only(city:RefCounted)->Dictionary:
+	var key:=city.get_instance_id();var plans:Dictionary={};var prefix:=str(key)+":"
+	for plan_key:String in _cache:
+		if plan_key.begins_with(prefix):plans[plan_key.trim_prefix(prefix)]=_cache[plan_key].duplicate(true)
+	return {"context":{},"plans":plans}
+
 func restore_city(data:Dictionary,city:RefCounted)->void:
-	var context:Dictionary=data.get("context",{})
+	var context:Dictionary=data.get("context",{}).duplicate(true)
 	if context.is_empty():return
+	context.obstacle_index=_index_obstacles(context.obstacles)
 	context.owner=weakref(city);_contexts[city.get_instance_id()]=context
 	context.seat_revision=city.revision
 	# A captured context can seed preparation for changed geometry. It has
@@ -88,20 +98,29 @@ func _context(city) -> Dictionary:
 	if terrain_aware and Surface.enabled(city):
 		for court:Dictionary in city.courtyard_plans():
 			if not court.fountain.is_empty():context.footprints.append(Rect2(Vector2(court.fountain.at)-Vector2.ONE*.9,Vector2.ONE*1.8));context.obstacles.append(context.footprints[-1])
+	context.obstacle_index=_index_obstacles(context.obstacles)
 	_contexts[key]=context
 	return context
+
+static func _index_obstacles(shapes:Array)->RefCounted:
+	var index:=Obstacles.new()
+	for shape:Variant in shapes:index.add({"shape":shape})
+	return index
 
 func layout(city, id: String) -> Dictionary:
 	var house := _house(city,id)
 	if house.is_empty() or str(house.get("role","")) != "garden_cafe": return {}
-	var context := _context(city)
+	return _layout(city,house,_context(city))
+
+func _layout(city,house:Dictionary,context:Dictionary)->Dictionary:
+	var id:=str(house.id)
 	var signature: int = context.signature
 	var key := str(city.get_instance_id())+":"+id
 	if _cache.has(key) and _cache[key].signature == signature: return _cache[key].value.duplicate(true)
 	var occupied: Array = []
 	for row: Dictionary in city.houses:
 		if str(row.get("role",""))=="garden_cafe" and str(row.id)<id:
-			var earlier := layout(city,str(row.id))
+			var earlier := _layout(city,row,context)
 			if not earlier.is_empty(): occupied.append(earlier)
 	if not Deck.find(city,id).is_empty():
 		var deck_plan:Dictionary=preload("res://scripts/world/city_creation_tea_deck_cafe.gd").layout(self,city,house,occupied,context)
@@ -170,9 +189,12 @@ func _clear(city, context: Dictionary, at: Vector2, radius: float) -> bool:
 	return true
 
 func route(city, id: String, from: Vector2, to: Vector2) -> Array[Vector2]:
-	var plan := layout(city,id)
+	var house:=_house(city,id)
+	if house.is_empty() or str(house.get("role",""))!="garden_cafe":return []
+	var context:=_context(city)
+	var plan := _layout(city,house,context)
 	if plan.is_empty(): return []
-	return _route(city,_house(city,id),plan,from,to,_other_plans(city,id))
+	return _route(city,house,plan,from,to,_other_plans(city,id,context),context)
 
 func warm_seats(city, entries: Dictionary) -> void:
 	if entries.is_empty():return
@@ -187,13 +209,16 @@ func warm_seats(city, entries: Dictionary) -> void:
 	# All neighboring furniture must exist before warming. The actual street
 	# port can differ from the facade's provisional entrance used by layout().
 	for id: String in entries:
-		var plan:=layout(city,id)
+		var house:=_house(city,id)
+		if house.is_empty() or str(house.get("role",""))!="garden_cafe":continue
+		var plan:=_layout(city,house,context)
 		if plan.is_empty():continue
+		var others:=_other_plans(city,id,context)
 		var paths:Dictionary={}
 		for seat: Vector2 in plan.seats:
 			var entry:Vector2=entries[id]
-			paths[Vector4(entry.x,entry.y,seat.x,seat.y)]=route(city,id,entry,seat)
-			paths[Vector4(seat.x,seat.y,entry.x,entry.y)]=route(city,id,seat,entry)
+			paths[Vector4(entry.x,entry.y,seat.x,seat.y)]=_route(city,house,plan,entry,seat,others,context)
+			paths[Vector4(seat.x,seat.y,entry.x,entry.y)]=_route(city,house,plan,seat,entry,others,context)
 		context.seat_paths[id]=paths
 	context.seat_entries=entries.duplicate()
 
@@ -213,11 +238,12 @@ func route_with_plan(city, id: String, plan: Dictionary, from: Vector2, to: Vect
 	# while current buildings and water still determine whether a leg is dry.
 	return _route(city,_house(city,id),plan,from,to,_other_plans(city,id))
 
-func _other_plans(city, id: String) -> Array:
+func _other_plans(city, id: String,context:Dictionary={}) -> Array:
+	if context.is_empty():context=_context(city)
 	var result: Array=[]
 	for row: Dictionary in city.houses:
 		if str(row.id)==id or str(row.get("role",""))!="garden_cafe": continue
-		var other:=layout(city,str(row.id))
+		var other:=_layout(city,row,context)
 		if not other.is_empty(): result.append(other)
 	return result
 
@@ -249,7 +275,7 @@ func _route(city, house: Dictionary, plan: Dictionary, from: Vector2, to: Vector
 	var points: Array[Vector2] = [from,to]
 	# Corners lead around real buildings. A generous ring leads around the table;
 	# chairs are obstacles except the actual seat being entered or vacated.
-	var obstacles: Array = context.obstacles
+	var obstacles: RefCounted = context.obstacle_index
 	points.append_array(graph.points)
 	# Straight visibility is the optimal route. It needs no graph traversal.
 	if _leg(city,plan,from,to,from,to,obstacles,other_plans):
@@ -263,28 +289,39 @@ func _route(city, house: Dictionary, plan: Dictionary, from: Vector2, to: Vector
 	var previous := {}
 	var visited := {}
 	var queue: Array[int] = [0]
+	var total_points: int = points.size()
 	while not queue.is_empty():
-		queue.sort_custom(func(a,b): return float(distances[a])<float(distances[b]))
-		var index: int = queue.pop_front()
+		var best_pos := 0
+		var best_dist: float = float(distances[queue[0]])
+		for qi in range(1, queue.size()):
+			var qd: float = float(distances[queue[qi]])
+			if qd < best_dist:
+				best_dist = qd
+				best_pos = qi
+		var index: int = queue[best_pos]
+		queue.remove_at(best_pos)
 		if visited.has(index): continue
 		visited[index] = true
 		if index==1: break
-		for other in range(points.size()):
+		var current_dist: float = float(distances[index])
+		if current_dist >= float(distances.get(1, INF)): break
+		var p_index: Vector2 = points[index]
+		for other in range(total_points):
 			if visited.has(other) or other==index: continue
+			var distance: float = current_dist + p_index.distance_to(points[other])
+			if distance >= float(distances.get(other, INF)): continue
 			var visible: bool
 			if index>=2 and other>=2:
 				# Direction is retained: water samples start at a, and chairs are
 				# exempt only for this route's actual entered/vacated seat mask.
 				var edge_key := Vector3i(index,other,seat_mask)
-				if not graph.edges.has(edge_key): graph.edges[edge_key]=_leg(city,plan,points[index],points[other],from,to,obstacles,other_plans)
+				if not graph.edges.has(edge_key): graph.edges[edge_key]=_leg(city,plan,p_index,points[other],from,to,obstacles,other_plans)
 				visible=graph.edges[edge_key]
-			else: visible=_leg(city,plan,points[index],points[other],from,to,obstacles,other_plans)
+			else: visible=_leg(city,plan,p_index,points[other],from,to,obstacles,other_plans)
 			if not visible: continue
-			var distance: float = distances[index]+points[index].distance_to(points[other])
-			if distance<float(distances.get(other,INF)):
-				distances[other]=distance
-				previous[other]=index
-				queue.append(other)
+			distances[other]=distance
+			previous[other]=index
+			queue.append(other)
 	if not visited.has(1):
 		var empty: Array[Vector2]=[]
 		graph.routes[endpoint_key]=empty
@@ -297,22 +334,29 @@ func _route(city, house: Dictionary, plan: Dictionary, from: Vector2, to: Vector
 	graph.routes[endpoint_key]=result.duplicate()
 	return result
 
-func _leg(city, plan: Dictionary, a: Vector2, b: Vector2, from: Vector2, to: Vector2, obstacles: Array, other_plans: Array) -> bool:
-	if terrain_aware and not Surface.walkable(city,a,b,plan.has("tea_deck")):return false
+func _leg(city, plan: Dictionary, a: Vector2, b: Vector2, from: Vector2, to: Vector2, obstacles: Variant, other_plans: Array) -> bool:
 	if not city.WORLD_RECT.grow(-GUEST_RADIUS).has_point(a) or not city.WORLD_RECT.grow(-GUEST_RADIUS).has_point(b): return false
-	for obstacle:Variant in obstacles:
-		if Frame.segment(obstacle,a,b):return false
 	var center: Vector2 = plan.center
 	if center.distance_to(Geometry2D.get_closest_point_to_segment(center,a,b))<float(plan.get("table_radius",TABLE_RADIUS))+GUEST_RADIUS: return false
+	var chair_r: float = float(plan.get("chair_radius",CHAIR_RADIUS))+GUEST_RADIUS
 	for seat: Vector2 in plan.seats:
 		if seat.distance_to(from)<0.31 or seat.distance_to(to)<0.31: continue
-		if seat.distance_to(Geometry2D.get_closest_point_to_segment(seat,a,b))<float(plan.get("chair_radius",CHAIR_RADIUS))+GUEST_RADIUS: return false
+		if seat.distance_to(Geometry2D.get_closest_point_to_segment(seat,a,b))<chair_r: return false
 	for other: Dictionary in other_plans:
 		var table:Vector2=other.center
 		if table.distance_to(Geometry2D.get_closest_point_to_segment(table,a,b))<float(other.get("table_radius",TABLE_RADIUS))+GUEST_RADIUS: return false
+		var other_chair_r: float = float(other.get("chair_radius",CHAIR_RADIUS))+GUEST_RADIUS
 		for seat:Vector2 in other.seats:
-			if seat.distance_to(Geometry2D.get_closest_point_to_segment(seat,a,b))<float(other.get("chair_radius",CHAIR_RADIUS))+GUEST_RADIUS: return false
+			if seat.distance_to(Geometry2D.get_closest_point_to_segment(seat,a,b))<other_chair_r: return false
+	if obstacles is Array:
+		for shape:Dictionary in obstacles:
+			if Frame.segment(shape,a,b):return false
+	else:
+		for index:int in obstacles.candidates(Rect2(a,Vector2.ZERO).expand(b).grow(.0001)):
+			if Frame.segment(obstacles.rows[index].shape,a,b):return false
+	var has_deck := not Deck.all(city).is_empty()
 	for step in range(ceili(a.distance_to(b)/0.12)+1):
 		var p:=a.move_toward(b,step*.12)
-		if city.water_clearance(p)<=GUEST_RADIUS and Deck.floor_support(city,p,GUEST_RADIUS).is_empty():return false
+		if city.water_clearance(p)<=GUEST_RADIUS and (not has_deck or Deck.floor_support(city,p,GUEST_RADIUS).is_empty()):return false
+	if terrain_aware and not Surface.walkable(city,a,b,plan.has("tea_deck")):return false
 	return true

@@ -1,0 +1,5 @@
+import os
+
+sdk = os.environ["GODOT_CPP"]
+env = SConscript(os.path.join(sdk, "SConstruct"))
+Default(env.SharedLibrary("../../addons/city_routes/bin/city_routes", ["service_routes.cpp", "house_mesh_baker.cpp", "road_geometry_kernel.cpp"]))

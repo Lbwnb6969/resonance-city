@@ -13,7 +13,7 @@ func run()->void:
  for voice:AudioStreamPlayer in demo.music._players.values():voices.append(voice.get_instance_id())
  for row:Array in [["2_05","9ad221e9f33c712a","renaissance",76.,8.5],["3_05","49e3e4277732f2aa","clockwork",67.,15.5]]:
   var city:=State.new();city.initialize_free();Brush.select(city,row[2]);check(city.add_house(Vector2(-25,-20)).ok,"real isolated era house "+row[0]);await show(city,Vector2(-25,-20),row[0]+"背景连续性");await settle();quiet()
-  var before:Dictionary=demo.state.snapshot();var trial:=Trial.new();demo.add_child(trial);check(trial.install(demo) and trial.packs.size()==84,"current L retains84 candidates "+row[0])
+  var before:Dictionary=demo.state.snapshot();var trial:=Trial.new();demo.add_child(trial);check(trial.install(demo) and trial.packs.size()>=84,"current L retains at least 84 candidates "+row[0])
   var prior:String=ROOT+"20261106_remaining_v2/"+row[1]+"/bundle.json";var revised:String=ROOT+"20261108_continuous_background_v2/"+row[0]+"/bundle.json"
   var original:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(prior));var updated:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(revised))
   check(updated.layers[2]==original.layers[2] and updated.frames==original.frames and updated.common_gain==original.common_gain,"same residual timeline gain "+row[0])

@@ -48,7 +48,7 @@ static func _near(life,root:Node3D)->bool:
 	if not root.visible or not root.get_child(0).visible:return false
 	var camera:Camera3D=life.view_camera
 	if camera==null:return true
-	var near:bool=camera.size<=30. if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else camera.global_position.distance_squared_to(root.global_position)<1600.
+	var near:bool=camera.size<=30. if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else camera.global_position.distance_squared_to(root.global_position)<3400.
 	return near and camera.is_position_in_frustum(root.global_position+Vector3.UP*.3)
 static func pose(root:Node3D,time:float,moving:bool,seated:bool=false,working:bool=false,greeting:bool=false,cargo:Node3D=null)->void:
 	var body:Node3D=root.get_child(0);var skin:MeshInstance3D=body.get_child(0)

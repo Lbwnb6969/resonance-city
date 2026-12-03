@@ -16,7 +16,14 @@ func _check(ok: bool,label: String) -> void:
 func _inside(at: Vector2,contours: Array) -> bool:
 	var inside := false
 	for contour: PackedVector2Array in contours:
-		if Geometry2D.is_point_in_polygon(at,contour): inside=not inside
+		# Cast vertically using strict parity. Geometry2D counts a point near
+		# an edge as part of both contours before their even/odd combination.
+		for index in range(contour.size()):
+			var a := contour[index]
+			var b := contour[(index+1)%contour.size()]
+			if (a.x>at.x)==(b.x>at.x): continue
+			var z := lerpf(a.y,b.y,(float(at.x)-float(a.x))/(float(b.x)-float(a.x)))
+			if at.y<z: inside=not inside
 	return inside
 
 func _edge_distance(at: Vector2,contours: Array) -> float:
@@ -68,7 +75,12 @@ func _verify(town: Node3D) -> void:
 			vertices_checked+=1
 		var faces:=edge.mesh.get_faces()
 		for index in range(0,faces.size(),3):
-			var centroid: Vector3=(faces[index]+faces[index+1]+faces[index+2])/3.0
+			var a := faces[index]
+			var b := faces[index+1]
+			var c := faces[index+2]
+			# The mesh indexer can weld a sliver to a line. It covers no ground.
+			if absf((b-a).cross(c-a).y)<=1e-10: continue
+			var centroid: Vector3=(a+b+c)/3.0
 			var at:=Vector2(centroid.x,centroid.z)
 			_check(_inside(at,contours),"soft strip stays within its actual road footprint and preserves loop holes")
 			for other: Dictionary in town.state.roads:

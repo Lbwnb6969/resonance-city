@@ -9,11 +9,12 @@ var published_houses: Array = []
 var published_roads: Array = []
 const Debut=preload("res://scripts/world/city_creation_debut_encore.gd")
 const LOCK := "first_blessing_burst"
-func _init(owner: Node3D) -> void:
+func _init(owner: Node3D, defer_observe: bool = false) -> void:
 	life = owner
 	epoch = life.state._wish_epoch
 	remember_geometry()
-	observe(true)
+	if not defer_observe and not life.state.CreationPolicy.is_free(life.state):
+		observe(true)
 func remember_geometry() -> void:
 	published_houses = life.state.houses.duplicate(true)
 	published_roads = life.state.roads.duplicate(true)
@@ -37,6 +38,7 @@ func on_edit(result: Dictionary) -> void:
 	observe()
 	if life.state.houses == published_houses and life.state.roads == published_roads: poll(true)
 func observe(baseline: bool = false) -> void:
+	if life.state.CreationPolicy.is_free(life.state): return
 	if baseline:Debut.observe(life,true)
 	if observed_revision == life.state.revision: return
 	var current: Dictionary = {}
@@ -67,10 +69,12 @@ func reset_if_loaded() -> void:
 func poll(immediate: bool = false) -> void:
 	if life.state.CreationPolicy.is_free(life.state): return
 	if preload("res://scripts/world/city_creation_economy_pause.gd").paused(life.state):return
+	var started:=Time.get_ticks_usec() if life._budget_hold else 0
 	reset_if_loaded()
 	if not immediate and life.last_revision != life.state.revision: return
 	if life.last_revision == life.state.revision and observed_revision != life.state.revision: remember_geometry()
 	observe()
+	if started>0:life.budget_commit_stats.wish_observe_ms=(Time.get_ticks_usec()-started)/1000.
 	Debut.poll(life)
 	for id: String in pending.keys():
 		var kind := str(pending[id])

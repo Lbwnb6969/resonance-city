@@ -2,6 +2,8 @@ extends RefCounted
 ## Worker-owned SurfaceTool only: no scene nodes, GPU mesh or physics server.
 static func prepare(faces:Array)->Dictionary:
 	if faces.is_empty():return {"arrays":[],"collision":PackedVector3Array()}
+	var adapter := preload("res://scripts/visual/city_creation_road_native_adapter.gd")
+	if adapter.available(): return adapter.prepare_triangle_mesh(faces, true)
 	var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(0,faces.size(),3):
 		surface.add_vertex(faces[i]);surface.add_vertex(faces[i+2]);surface.add_vertex(faces[i+1])

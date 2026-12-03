@@ -45,7 +45,10 @@ func run()->void:
 	check(rows(city)[0].eligibility.district and city.functional_benefits().inspiration_multiplier==1.35,"mixed kind preserves independent shore and formal artisan benefit")
 	var labels:=Fixture.Base.State.new();labels.initialize_free();check(labels.add_house(Fixture.ORIGIN).ok and labels.set_house_role("h1","garden_cafe").ok,"public inland cafe label");network(labels)
 	check(rows(labels).is_empty() and labels.functional_zones().zones.any(func(z):return z.kind=="waterfront"),"old authored cafe membership cannot fabricate new waterfront space")
-	f=Fixture.build();check(f.city.set_house_era("h1","modern_eco").ok and f.city.set_house_architecture("h1","chalet").ok,"public supported modern facade variant");network(f.city)
+	f=Fixture.build("shore",0.,false)
+	var modern_target:Vector2=Fixture.ORIGIN+Vector2(0,2.32)
+	check(f.city.add_road([modern_target+Vector2(-2,0),modern_target+Vector2(6,0)] as Array[Vector2],"path","none",.8).ok,"shore street reaches the modern sill while leaving its own terrace tread exposed")
+	check(f.city.set_house_era("h1","modern_eco").ok and f.city.set_house_architecture("h1","chalet").ok,"public supported modern facade variant");network(f.city)
 	check(rows(f.city)[0].eligibility.district and rows(f.city)[0].evidence.public_entries.all(func(e):return e.height_access.kind=="modern_ground_door" and e.height_access.ok),"aligned modern height implementation supplies measured shore support")
 	check(f.city.set_house_architecture("h1","terrace").ok,"public terrain-supported external deck variant");network(f.city)
 	var terrace:Dictionary=rows(f.city)[0]

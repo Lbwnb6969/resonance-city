@@ -1,9 +1,9 @@
 extends RefCounted
 ## Road-only changes cannot alter distant entrances. House edits use original queries.
 const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
-static func build(city:RefCounted,previous:Array,rows:Dictionary)->Dictionary:
+static func build(city:RefCounted,context:Array,previous:Array,rows:Dictionary)->Dictionary:
  var dirty:Array[Rect2]=[]
- var reuse:bool=previous.size()==2 and previous[0]==city.houses
+ var reuse:bool=previous.size()==4 and previous[0]==context[0] and previous[2]==context[2] and previous[3]==context[3]
  if reuse:
   var old:Array=previous[1]
   # Position comparisons also invalidate reordered roads and their priority.

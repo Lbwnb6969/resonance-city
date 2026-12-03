@@ -83,14 +83,15 @@ func prepare(renderer,road: Dictionary) -> Array:
 		if not steep and renderer.state.water_clearance(at)>1.3:
 			for side: int in [-1,1]:
 				var lamp_at := at+normal*float(side)*(float(road.width)*.5+.34)
-				if _clear(renderer.state,road,lamp_at,.20):
+				if _clear(renderer.state,road,lamp_at,.20) and _door_front_clear(renderer.state,lamp_at,.20):
 					records.append({"kind":"lamp","at":lamp_at,"y":renderer.state.ground_height(lamp_at)+.025,"yaw":atan2(tangent.x,tangent.y),"arc":arc,"side":side})
 				var flower_at := lamp_at+tangent*(.85 if side>0 else -.85)
 				var bench:bool=road.get("decoration","")=="benches"
-				if station%2==0 and _clear(renderer.state,road,flower_at,.65 if bench else .45) and (not bench or preload("res://scripts/visual/city_creation_road_furniture.gd").bench_fits(renderer.state,road,flower_at,atan2(tangent.x,tangent.y))):
+				var furn_r := .65 if bench else .45
+				if station%2==0 and _clear(renderer.state,road,flower_at,furn_r) and _door_front_clear(renderer.state,flower_at,furn_r) and (not bench or preload("res://scripts/visual/city_creation_road_furniture.gd").bench_fits(renderer.state,road,flower_at,atan2(tangent.x,tangent.y))):
 					records.append({"kind":"bench" if bench else "flower","at":flower_at,"y":renderer.state.ground_height(flower_at)+.025,"yaw":atan2(tangent.x,tangent.y),"arc":arc,"side":side})
 				var tree_at:=at+normal*float(side)*(float(road.width)*.5+1.05)
-				if style=="avenue" and _clear(renderer.state,road,tree_at,.65):
+				if style=="avenue" and _clear(renderer.state,road,tree_at,.65) and _door_front_clear(renderer.state,tree_at,.65):
 					records.append({"kind":"tree","at":tree_at,"y":renderer.state.ground_height(tree_at),"yaw":atan2(tangent.x,tangent.y),"arc":arc,"side":side})
 		arc+=SPACING;station+=1
 	records=preload("res://scripts/world/city_creation_road_decoration.gd").filter_records(records,road)
@@ -132,7 +133,7 @@ func _prepare_clearance(city:RefCounted)->void:
 			var box:Variant=preload("res://scripts/world/city_creation_house_frame.gd").footprint(house,cell)
 			_add_clearance({"kind":"wall","box":box},preload("res://scripts/world/city_creation_house_frame.gd").bounds(box).grow(.12))
 		for door:Dictionary in city.house_entrances(str(house.id)):
-			_add_clearance({"kind":"door","at":door.at,"clearance_at":door.clearance_at,"radius":1.15},Rect2(door.at,Vector2.ZERO).grow(1.15))
+			_add_clearance({"kind":"door","at":door.at,"clearance_at":door.clearance_at,"wall_at":door.get("wall_at",door.at),"outward":door.get("outward",Vector2.ZERO),"radius":1.15},Rect2(door.at,Vector2.ZERO).grow(1.15))
 	for plant:Dictionary in city.plants:
 		if str(plant.kind) not in ["olive","cypress","golden_tree"]:continue
 		var at:=Vector2(plant.position[0],plant.position[1])
@@ -168,6 +169,22 @@ func adopt_clearance(source:RefCounted,city:RefCounted)->void:
 	_height_signatures=source._height_signatures
 	_cache=source._cache;_cache_signatures=source._cache_signatures
 	_lamp_rigs.append_array(source._lamp_rigs);_lamp_scope_key=null
+
+func _door_front_clear(city:RefCounted,at:Vector2,radius:float)->bool:
+	_prepare_clearance(city)
+	var reach:=2.85+radius
+	for x in range(floori((at.x-reach)/CLEARANCE_BIN_SIZE),floori((at.x+reach)/CLEARANCE_BIN_SIZE)+1):
+		for z in range(floori((at.y-reach)/CLEARANCE_BIN_SIZE),floori((at.y+reach)/CLEARANCE_BIN_SIZE)+1):
+			for index:int in _clearance_bins.get(Vector2i(x,z),[]):
+				var row:Dictionary=_clearance_records[index]
+				if str(row.kind)!="door":continue
+				var outward:Vector2=row.get("outward",Vector2.ZERO)
+				if outward.length_squared()<0.01:continue
+				var rel:Vector2=at-Vector2(row.get("wall_at",row.at))
+				var forward:=rel.dot(outward)
+				var lateral:=absf(rel.cross(outward))
+				if forward>=-0.15 and forward<=2.65+radius and lateral<=0.98+radius:return false
+	return true
 
 func doors_clear(city:RefCounted,at:Vector2,reach:float)->bool:
 	_prepare_clearance(city)

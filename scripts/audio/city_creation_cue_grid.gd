@@ -1,9 +1,38 @@
 extends RefCounted
 ## Static PCM pre-roll gives every pooled voice an exact future sample onset.
 const GRID:=.1875
+const MIN_LIVE_GRID:=.10
 const MAX_ZOOM:=30.
-static func quantize_cue_onset(clock:float)->float:
-	return ceil(maxf(0.,clock)/GRID-.0000001)*GRID
+static func quantize_cue_onset(clock:float,step:float=GRID)->float:
+	var q:=step if is_finite(step) and step>0.01 and step<=GRID else GRID
+	return ceil(maxf(0.,clock)/q-.0000001)*q
+static func live_grid(owner:Node,clock:float=-1.)->float:
+	if owner==null:return GRID
+	var harmony_cls:=preload("res://scripts/audio/city_creation_game_music_harmony.gd")
+	var active:Node=harmony_cls.node(owner)
+	if active==null:return GRID
+	var timeline:Variant=active.prepared.get("timeline",{}) if active.get("prepared") is Dictionary else {}
+	if not timeline is Dictionary or not timeline.has("authored_bars"):return GRID
+	var bars:Array=timeline.authored_bars
+	if bars.is_empty():return GRID
+	var at:=harmony_cls.position(owner) if clock<0. else clock
+	var frame:=maxf(0.,at)*44100.
+	var start_frame:=0.
+	var end_frame:=float(bars[0].get("end_frame",0))
+	for i in range(bars.size()):
+		var row:Dictionary=bars[i]
+		var ef:=float(row.get("end_frame",0))
+		if frame<ef or i==bars.size()-1:
+			end_frame=ef
+			break
+		start_frame=ef
+	var bar_dur:=(end_frame-start_frame)/44100.
+	if not is_finite(bar_dur) or bar_dur<=0.5 or bar_dur>12.0:return GRID
+	for div:int in [8,12,16,24,32,48]:
+		var sub:=bar_dur/float(div)
+		if sub<=GRID and sub>=MIN_LIVE_GRID:
+			return sub
+	return GRID
 static func bar(clock:float)->int:return posmod(floori(quantize_cue_onset(clock)/3.),8)
 static func zoom_attenuation(zoom:float)->float:
 	return lerpf(1.,.20,smoothstep(14.,30.,zoom))
@@ -44,12 +73,13 @@ static func play(owner:Node,player:AudioStreamPlayer,stream:AudioStreamWAV,at:Ve
 	player.volume_db=owner.SHORT_GAIN_DB+linear_to_db(duck_gain_for_cue(clampf(weight,0.,1.),active))
 	player.set_meta("creation_voice_serial",int(player.get_meta("creation_voice_serial",0))+1)
 	var clock:=transport_clock(owner)
-	var onset:=quantize_cue_onset(clock)
+	var step:=live_grid(owner,clock)
+	var onset:=quantize_cue_onset(clock,step)
 	stream=preload("res://scripts/audio/city_creation_score_playback.gd").resolve_cue(owner,stream,onset)
 	player.stream=stream
 	var preroll:float=stream.get_meta("cue_preroll",0.)
 	player.play(maxf(0.,preroll-(onset-clock)))
 	var report:Array=owner.get_meta("cue_grid_events",[])
-	report.append({"clock":clock,"onset":onset,"delay":onset-clock,"bar":bar(clock),"preroll":preroll,"stream_id":stream.get_instance_id(),"serial":player.get_meta("creation_voice_serial")})
+	report.append({"clock":clock,"onset":onset,"delay":onset-clock,"grid":step,"bar":bar(clock),"preroll":preroll,"stream_id":stream.get_instance_id(),"serial":player.get_meta("creation_voice_serial")})
 	if report.size()>128:report.pop_front()
 	owner.set_meta("cue_grid_events",report)

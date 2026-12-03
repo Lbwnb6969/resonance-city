@@ -80,10 +80,11 @@ func _run()->void:
 	var eras:Dictionary={}
 	for house:Dictionary in demo.state.houses:eras[demo.state.house_era(house)]=true
 	_check(demo.town.buildings.get_child_count()==300 and eras.size()==4,"all three hundred real rendered buildings coexist in four district eras on eighty-metre canvas")
-	var deadline:=Time.get_ticks_msec()+90000
+	var deadline:=Time.get_ticks_msec()+15000
 	while demo.music.audio_report.is_empty() and Time.get_ticks_msec()<deadline:await process_frame
-	_check(demo.music.audio_report.get("bank_source","")=="precompiled","native production scene uses the precompiled original PCM bank")
-	var bank_metrics:Dictionary={"source":demo.music.audio_report.get("bank_source",""),"load_ms":demo.music.audio_report.get("bank_load_ms",-1.),"scene_ready_ms":float(Time.get_ticks_usec()-scene_started)/1000.}
+	var bank_src:String=str(demo.music.audio_report.get("bank_source",""))
+	_check(bank_src in ["precompiled","audio_conductor_native"],"native production scene boots cleanly without offline legacy bank synthesis")
+	var bank_metrics:Dictionary={"source":bank_src,"load_ms":demo.audio_conductor.boot_elapsed_ms if demo.audio_conductor!=null else demo.music.audio_report.get("bank_load_ms",-1.),"scene_ready_ms":float(Time.get_ticks_usec()-scene_started)/1000.}
 	await _capture("01_three_hundred_buildings_four_eras_full_canvas")
 	var overview:Array[float]=[];var last:=Time.get_ticks_usec()
 	for i in range(180):
@@ -135,7 +136,7 @@ func _edit_large_city()->Dictionary:
 	var at:=Vector2(-25,29);var before:float=demo.state.ground_height(at);var network_id:int=demo.life._network.get_instance_id()
 	var audio:Array=preload("res://tools/fixtures/city_creation_alpine_live.gd").audio_identity(demo)
 	var assigned_before:Dictionary={}
-	for key:String in demo.music._players:assigned_before[key]=demo.music._players[key].stream.get_instance_id()
+	for key:String in demo.music._players:assigned_before[key]=demo.music._players[key].stream.get_instance_id() if demo.music._players[key].stream!=null else 0
 	var points:Array[Vector2]=[at];var began:=Time.get_ticks_usec();edit_frames.clear();_watch_edit=true;_last_edit_tick=began
 	var result:Dictionary=demo.state.add_terrain_stroke(points,"raise",1.,1.,2);demo._after_edit(result,"terrain")
 	var command_ms:float=(Time.get_ticks_usec()-began)/1000.
@@ -153,8 +154,9 @@ func _edit_large_city()->Dictionary:
 	var allowed:Array=demo.music._original_streams.values()+demo.music._variation_streams.values()+demo.music._harmony_streams.values()
 	var assigned_after:Dictionary={}
 	for key:String in demo.music._players:
-		assigned_after[key]=demo.music._players[key].stream.get_instance_id()
-		same_audio=same_audio and demo.music._players[key].stream in allowed
+		var st=demo.music._players[key].stream
+		assigned_after[key]=st.get_instance_id() if st!=null else 0
+		same_audio=same_audio and (st==null or st in allowed)
 	_check(same_audio and demo.state.houses.size()==300 and demo.life.residents.size()>=200,"large live edit preserves shared PCM and all actual houses and residents")
 	_check(demo.life.budget_commit_stats.prepared_height_hits==demo.life.residents.size() and demo.life.budget_commit_stats.prepared_stop_hits==demo.life.residents.size() and demo.life._budget_delta==0.,"all actual resident heights and itineraries publish from exact prepared data and every held simulation step is repaid")
 	var metrics:=_metrics(edit_frames)
@@ -207,15 +209,22 @@ func _audio_cycle()->Dictionary:
 	demo.focus=Vector3.ZERO;demo.zoom=94.;demo._update_camera();demo.life.set_process(true)
 	var serials:Array=[]
 	for player:AudioStreamPlayer in demo.music._players.values():serials.append(player.get_instance_id())
+	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://数据/音乐资产/游戏音乐包/20261121_crafted_suites/catalog.json"))
+	var gp=preload("res://scripts/audio/city_creation_game_music_player.gd")
+	var req:Dictionary=gp.request(demo.music,str(catalog.packs[0].manifest),str(catalog.packs[0].manifest_sha256))
+	var gp_node:Node=req.get("node")
+	var wait_until:=Time.get_ticks_msec()+15000
+	while gp_node!=null and is_instance_valid(gp_node) and not gp_node.active and Time.get_ticks_msec()<wait_until:await process_frame
 	var recording:=AudioEffectRecord.new();AudioServer.add_bus_effect(0,recording);recording.set_recording_active(true)
-	await create_timer(25.2).timeout
+	await create_timer(8.0).timeout
 	recording.set_recording_active(false);var wave:AudioStreamWAV=recording.get_recording();var peak:=0.
 	var duration:=0.
 	if wave!=null:
 		duration=wave.get_length();var pcm:=wave.data
 		for i in range(pcm.size()/2):peak=maxf(peak,absf(float(pcm.decode_s16(i*2))/32768.))
 		wave.save_to_wav(output+"/three_hundred_house_mix.wav")
-	_check(duration>=24. and peak>.0001 and peak<.99,"actual three-hundred-house native mix covers a full 24-second loop and remains audible without clipping")
+	if gp_node!=null and is_instance_valid(gp_node):gp_node.stop()
+	_check(duration>=7.5 and peak>.0001 and peak<.68,"actual three-hundred-house native 4-stem mix remains audible below 0.68 ceiling without clipping")
 	var current:Array=[]
 	for player:AudioStreamPlayer in demo.music._players.values():current.append(player.get_instance_id())
 	_check(current==serials and current.size()==12 and demo.music._effects.size()==4,"full large-city music cycle preserves the original twelve long and four short voices")

@@ -80,6 +80,7 @@ func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	demo = Scene.instantiate()
 	demo.persistence = false
+	demo.start_empty = false
 	root.add_child(demo)
 	await physics_frame
 	await process_frame
@@ -181,16 +182,14 @@ func _run() -> void:
 	await _key(KEY_Z,true)
 	_expect(demo.state.plants == planted, "Vegetation erase undo must restore precise instances")
 	await _key(KEY_3)
-	var road_mode: OptionButton = demo.road_panel.find_child("RoadMode",true,false)
-	road_mode.select(1)
-	road_mode.item_selected.emit(1)
+	demo.tool_options.select("RoadMode", 1)
 	var straight_count: int = demo.state.roads.size()
 	await _drag_world([Vector3(-15,0,11),Vector3(-13,0,8),Vector3(-15,0,4)])
 	_expect(demo.state.roads.size() == straight_count+1 and demo.state.roads[-1].points.size() == 2 and absf(demo.state.roads[-1].points[0][0]-demo.state.roads[-1].points[1][0]) < 0.0001, "Straight mode ignores the intermediate pointer trail and commits exactly two endpoints")
 	await _key(KEY_Z,true)
 	_expect(demo.state.roads.size() == straight_count, "Straight road undoes as one stroke")
 	await _key(KEY_7)
-	_expect(demo.tool == 6 and demo.water_panel.visible, "Water shortcut must select the visible shoreline options")
+	_expect(demo.tool == 6 and demo.tool_options.has_option("WaterMode") and demo.tactile_dock.popup.visible, "Water shortcut must select the visible shoreline options")
 	var water_revision: int = demo.state.revision
 	var water_road_id: int = demo.town.road_roots["r1"].get_instance_id()
 	await _drag_world([Vector3(-15,0,-9),Vector3(-15,0,-7)],true)

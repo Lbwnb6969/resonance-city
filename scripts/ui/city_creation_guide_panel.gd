@@ -21,32 +21,36 @@ func setup(owner: Node3D, parent: Control) -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.theme = UI.make_theme()
 	var shade := ColorRect.new()
-	shade.color = Color(0.08, 0.16, 0.14, 0.58)
+	shade.color = Color(0.07, 0.14, 0.12, 0.64)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	paper = PanelContainer.new()
 	paper.name = "GuidePaper"
-	paper.add_theme_stylebox_override("panel", UI.panel(24))
+	paper.add_theme_stylebox_override("panel", UI.panel(22))
 	panel.add_child(paper)
 	paper.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 10)
 	paper.add_child(column)
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 14)
+	heading.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(heading)
 	var title_box := VBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_theme_constant_override("separation", 2)
 	heading.add_child(title_box)
-	title_box.add_child(demo._label("营造与乐理手札", 24))
-	var subtitle: Label = demo._label("一砖一瓦皆有回响 · 建筑涌现、街坊烟火与四温区声场指南", 14)
+	var title_label: Label = demo._label("营造与乐理手札", 24)
+	UI.apply_title_font(title_label, 24)
+	title_box.add_child(title_label)
+	var subtitle: Label = demo._label("一砖一瓦皆有回响 · 建筑涌现、街坊烟火与四温区声场指南", 13)
 	subtitle.add_theme_color_override("font_color", UI.MUTED)
 	title_box.add_child(subtitle)
 	close_button = demo._button("回到河湾 · Esc", close_panel)
 	close_button.name = "CloseGuide"
 	close_button.focus_mode = Control.FOCUS_ALL
+	UI.subtle(close_button)
 	heading.add_child(close_button)
 	tabs = TabBar.new()
 	tabs.name = "GuideTabs"
@@ -55,11 +59,18 @@ func setup(owner: Node3D, parent: Control) -> void:
 	tabs.current_tab = 0
 	tabs.tab_changed.connect(_select_tab)
 	column.add_child(tabs)
+	# Framed handbook page for crisp reading legibility
+	var page_card := PanelContainer.new()
+	page_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_card.add_theme_stylebox_override("panel", UI.card(14))
+	column.add_child(page_card)
 	var scroll := ScrollContainer.new()
 	scroll.name = "GuideScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 220
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
+	page_card.add_child(scroll)
 	body = RichTextLabel.new()
 	body.name = "GuideBody"
 	body.bbcode_enabled = false
@@ -68,25 +79,34 @@ func setup(owner: Node3D, parent: Control) -> void:
 	body.selection_enabled = true
 	body.custom_minimum_size.x = 320
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_font_size_override("normal_font_size", 15)
+	body.add_theme_font_size_override("normal_font_size", 14)
 	body.add_theme_color_override("default_color", UI.INK)
 	body.add_theme_constant_override("line_separation", 6)
 	scroll.add_child(body)
-	var footer: Label = demo._label("提示：按 F1 可随时打开或收起本手札 · 按 J 查看河湾手记 · 按 L 查看生活账本", 13)
-	footer.name="GuideFooter"
+	var controls_card := PanelContainer.new()
+	controls_card.name = "GuideControlsCard"
+	controls_card.add_theme_stylebox_override("panel", UI.inset(12, 8, false))
+	column.add_child(controls_card)
+	var controls_col := VBoxContainer.new()
+	controls_col.add_theme_constant_override("separation", 6)
+	controls_card.add_child(controls_col)
+	preload("res://scripts/ui/city_creation_creation_options.gd").install(demo, controls_col)
+	preload("res://scripts/ui/city_creation_music_preferences.gd").install(demo, controls_col)
+	preload("res://scripts/ui/city_creation_atmosphere_options.gd").install(demo, controls_col)
+	preload("res://scripts/ui/city_creation_city_letters.gd").install(demo, controls_col)
+	var footer: Label = demo._label("提示：按 F1 可随时打开或收起本手札 · 按 J 查看河湾手记 · 按 L 查看生活账本", 12)
+	footer.name = "GuideFooter"
 	footer.add_theme_color_override("font_color", UI.MUTED)
 	column.add_child(footer)
-	preload("res://scripts/ui/city_creation_creation_options.gd").install(demo,column)
-	preload("res://scripts/ui/city_creation_music_preferences.gd").install(demo,column)
-	preload("res://scripts/ui/city_creation_city_letters.gd").install(demo,column)
 	panel.resized.connect(_fit)
 	_select_tab(0)
 	_fit()
 	panel.hide()
 
 func _fit() -> void:
-	if paper == null or panel == null: return
-	var dimensions := Vector2(minf(860.0, panel.size.x - 48.0), minf(660.0, panel.size.y - 64.0))
+	if paper == null or panel == null:
+		return
+	var dimensions := Vector2(minf(880.0, panel.size.x - 48.0), minf(700.0, panel.size.y - 56.0))
 	paper.offset_left = -dimensions.x * 0.5
 	paper.offset_right = dimensions.x * 0.5
 	paper.offset_top = -dimensions.y * 0.5
@@ -94,14 +114,15 @@ func _fit() -> void:
 
 func _select_tab(index: int) -> void:
 	_current_tab = clampi(index, 0, Copy.GUIDE_TABS.size() - 1)
-	tabs.set_tab_title(1,"空间与权益" if demo.state.CreationPolicy.is_free(demo.state) else Copy.GUIDE_TABS[1])
-	paper.find_child("GuideFooter",true,false).text="F1 收起手札 · J 河湾手记 · L "+("城市总谱" if demo.state.CreationPolicy.is_free(demo.state) else "生活账本")
+	tabs.set_tab_title(1, "空间与共鸣" if demo.state.CreationPolicy.is_free(demo.state) else Copy.GUIDE_TABS[1])
+	paper.find_child("GuideFooter", true, false).text = "F1 收起手札 · J 河湾手记 · L " + ("城市总谱" if demo.state.CreationPolicy.is_free(demo.state) else "生活账本")
 	if body != null:
-		body.text = preload("res://scripts/ui/city_creation_creation_options.gd").guide_text(demo,_current_tab,Copy.guide_tab_text(_current_tab))
-		body.get_parent().scroll_vertical=0
+		body.text = preload("res://scripts/ui/city_creation_creation_options.gd").guide_text(demo, _current_tab, Copy.guide_tab_text(_current_tab))
+		body.get_parent().scroll_vertical = 0
 
 func open_panel(tab_index: int = -1) -> void:
-	if demo.edit_pending() or (demo.gallery != null and demo.gallery.busy): return
+	if demo.edit_pending() or (demo.gallery != null and demo.gallery.busy):
+		return
 	demo._cancel_draft()
 	demo.orbiting = false
 	demo.panning = false
@@ -119,8 +140,10 @@ func open_panel(tab_index: int = -1) -> void:
 	close_button.grab_focus()
 
 func close_panel() -> void:
-	panel.hide()
-	close_button.release_focus()
+	if panel != null:
+		panel.hide()
+	if close_button != null:
+		close_button.release_focus()
 	demo.preview_key = ""
 
 func visible() -> bool:

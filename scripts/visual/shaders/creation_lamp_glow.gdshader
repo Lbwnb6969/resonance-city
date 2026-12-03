@@ -11,7 +11,8 @@ void vertex() {
 void fragment() {
 	float radius=length(UV*2.0-1.0);
 	float glow=pow(max(0.0,1.0-radius),2.2);
-	ALBEDO=vec3(1.0,.64,.26);
+	float core=pow(max(0.0,1.0-radius),3.2);
+	ALBEDO=mix(vec3(1.0,.62,.24),vec3(1.0,.92,.68),core);
 	float pulse=pow(.5+.5*cos(6.28318530718*music_clock/3.),2.);
 	ALPHA=glow*(strength+choir_scope*(.06+.26*pulse))*mix(.50,.14,ground_pool);
 }

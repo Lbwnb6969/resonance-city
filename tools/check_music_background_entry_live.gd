@@ -17,7 +17,7 @@ func run()->void:
 	demo.ledger.open_panel();await create_timer(.4).timeout;await ui_click(trial.background_button)
 	check(await wait_for(active,30000),"real background button starts empty-city candidate")
 	if not active():quit(1);return
-	check(trial.conductor.manifest_path.contains("remaining_v2") and trial.conductor.prepared.manifest.name.begins_with("1-01"),"empty-city pastoral sparse opening")
+	check(trial.conductor.prepared.manifest.get("scene","")=="first_home","empty-city first-home sparse opening")
 	var optional_silent:=true
 	for id:String in trial.conductor.values:
 		if id!="background":optional_silent=optional_silent and trial.conductor.values[id]==0.

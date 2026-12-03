@@ -1,5 +1,5 @@
 extends "res://tools/check_creation_lighting_comparison_live.gd"
-const Old=preload("res://tests/fixtures/published_baselines/grass_remake_20261106/baseline/meadow_adapter.gd")
+const Old=preload("res://验证记录/PlayTest/grass_remake_20261106/baseline/meadow_adapter.gd")
 const Garden=preload("res://tools/fixtures/city_creation_space_contract_fixture.gd")
 const Mask=preload("res://scripts/visual/city_creation_grass_mask.gd")
 func buffers()->String:

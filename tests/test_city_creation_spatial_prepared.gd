@@ -97,7 +97,10 @@ func linked_planning()->void:
 	check(await worker_ready(life) and life.commit_budget_sync() and city._synergy_buffs==expected.planning and expected.planning.connected_identities==1,"replacement publishes exact unlinked planning")
 	check(city.add_cell(str(city.houses[0].id),0,0,2).ok and life.begin_budget_sync() and await worker_ready(life),"prepare free planning before a same-revision policy change")
 	city.synergy_buffs();check(city._synergy_revision==city.revision,"old free planning is current before changing policy")
-	city.creative_settings.creation_policy="legacy"
+	city.creative_settings.clear()
 	check(not life.commit_budget_sync() and life.budget_sync_pending(),"changed policy rejects ready free planning and actually schedules replacement")
-	check(await worker_ready(life) and life.commit_budget_sync() and not life._network.state.CreationPolicy.is_free(life._network.state) and city._synergy_revision!=city.revision,"legacy replacement cannot adopt old free planning as current")
+	check(await worker_ready(life) and not life._budget_ready_network.state.CreationPolicy.is_free(life._budget_ready_network.state),"replacement worker prepares with legacy policy")
+	check(life.commit_budget_sync() and city._synergy_revision==city.revision,"legacy replacement publishes its own prepared planning")
+	var legacy_expected:Dictionary=preload("res://scripts/world/city_creation_synergy_buffs.gd").evaluate(city)
+	check(city._synergy_buffs==legacy_expected,"published legacy planning matches a fresh evaluation")
 	life.free()

@@ -2688,9 +2688,73 @@
       },
       "stem_review": "制作批次/four_eras_addition_20261105_v1/listening/listen.html",
       "stem_curation": "数据/音乐资产/制作批次/four_eras_addition_20261105_v1/curation_v1/curation.json"
+    },
+    {
+      "source_id": "c3ba52bf8a23e6378f953151d4aa5557d0ceb4c9f96a86e6291b58a31b536085",
+      "name": "初屋微光｜空地与第一栋房屋.mp3",
+      "source": "数据/音乐资产/原曲/Lyria/20261120/初屋微光｜空地与第一栋房屋.mp3",
+      "analysis": {
+        "status": "cuda_stem_alignment_measured",
+        "duration_seconds": 148.27102040816325,
+        "path": "数据/音乐资产/制作批次/scene_music_20261120_v1/first_home/coarse_six/report.json",
+        "sha256": "83e0460a32c14b84bae652c7d9fd0ffa5494774a2ffc1e7c2e519843ad24a7c9"
+      },
+      "prompt_assignment": null,
+      "prompt_assignment_status": "unconfirmed",
+      "groups": {},
+      "scene_intent": "空地与第一栋房屋",
+      "runtime_ready": false
+    },
+    {
+      "source_id": "2d980ff4ab4de14c5dd7adf7fe860481a57762494c624336f7822e44e7a59bd8",
+      "name": "草坡午憩｜开阔草地.mp3",
+      "source": "数据/音乐资产/原曲/Lyria/20261120/草坡午憩｜开阔草地.mp3",
+      "analysis": {
+        "status": "cuda_stem_alignment_measured",
+        "duration_seconds": 175.41224489795917,
+        "path": "数据/音乐资产/制作批次/scene_music_20261120_v1/meadow/coarse_six/report.json",
+        "sha256": "87caea92a958ddf37eb8b46a5e2d62759dc4e67197349de22d432d63dfdc6fb4"
+      },
+      "prompt_assignment": null,
+      "prompt_assignment_status": "unconfirmed",
+      "groups": {},
+      "scene_intent": "开阔草地",
+      "runtime_ready": false
+    },
+    {
+      "source_id": "e759c6873b8fca6499fad0b3d6b8f17703c83344e52a99a4f3e6718ea56eeabe",
+      "name": "河湾缓流｜水岸流动.mp3",
+      "source": "数据/音乐资产/原曲/Lyria/20261120/河湾缓流｜水岸流动.mp3",
+      "analysis": {
+        "status": "cuda_stem_alignment_measured",
+        "duration_seconds": 175.6473469387755,
+        "path": "数据/音乐资产/制作批次/scene_music_20261120_v1/river/coarse_six/report.json",
+        "sha256": "c55146cf279adb2790a40d63946dad4bd7eaa27696493ee9d65816c8b6722bb5"
+      },
+      "prompt_assignment": null,
+      "prompt_assignment_status": "unconfirmed",
+      "groups": {},
+      "scene_intent": "水岸流动",
+      "runtime_ready": false
+    },
+    {
+      "source_id": "b0c2a7377f08e06f5c7f4ad50e9c712c96df8a363173d3874e90b83341b79f5e",
+      "name": "雨歇屋檐｜晴雨微澜.mp3",
+      "source": "数据/音乐资产/原曲/Lyria/20261120/雨歇屋檐｜晴雨微澜.mp3",
+      "analysis": {
+        "status": "cuda_stem_alignment_measured",
+        "duration_seconds": 173.27020408163264,
+        "path": "数据/音乐资产/制作批次/scene_music_20261120_v1/sun_shower/coarse_six/report.json",
+        "sha256": "ee78d2b09e5d1bf71c702ca0b8a0d8f2ff8f15d523d2797f2134719157a58a39"
+      },
+      "prompt_assignment": null,
+      "prompt_assignment_status": "unconfirmed",
+      "groups": {},
+      "scene_intent": "晴雨微澜",
+      "runtime_ready": false
     }
   ],
-  "distinct_generated_audio": 82,
+  "distinct_generated_audio": 86,
   "prompt_index": "数据/音乐制作/提示词来源/20261103/提示词索引.json",
   "active_curation": "数据/音乐资产/目录/20261103_evening_v1/curation.json",
   "totals": {
@@ -2771,5 +2835,15 @@
     },
     "separation_elapsed_seconds": 742.353,
     "audit": "数据/音乐资产/制作批次/four_eras_addition_20261105_v1/curation_v1/audit.json"
+  },
+  "supplement_20261120": {
+    "batch": "第二版本",
+    "new_source_ids": [
+      "c3ba52bf8a23e6378f953151d4aa5557d0ceb4c9f96a86e6291b58a31b536085",
+      "2d980ff4ab4de14c5dd7adf7fe860481a57762494c624336f7822e44e7a59bd8",
+      "e759c6873b8fca6499fad0b3d6b8f17703c83344e52a99a4f3e6718ea56eeabe",
+      "b0c2a7377f08e06f5c7f4ad50e9c712c96df8a363173d3874e90b83341b79f5e"
+    ],
+    "desktop_copies_match": true
   }
 }

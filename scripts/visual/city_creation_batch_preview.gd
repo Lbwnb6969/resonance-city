@@ -25,7 +25,7 @@ func start(owner,plan:Dictionary)->void:
 	renderer.water_field.texture=demo.town.water_field.texture
 	renderer.light_phase=demo.light_phase
 	renderer.buildings=Node3D.new();renderer.add_child(renderer.buildings)
-	if plan.has("context"):renderer.building_context.copy_cache_from(plan.context)
+	if demo.town!=null and demo.town.get("building_context") is Object:renderer.building_context.copy_cache_from(demo.town.building_context)
 	else:renderer.building_context.prepare(renderer.state.houses,renderer.state.roads,renderer.state)
 	renderer.craft.setup(renderer);renderer.quality_visual.setup(renderer)
 func step()->void:

@@ -16,9 +16,9 @@ static func _award(city:RefCounted,amount:float,preserve_offer:bool)->Dictionary
 	result.earned=int(exact);result.spatial=spatial;return result
 
 static func for_city(city:RefCounted)->Dictionary:
-	var zones:Dictionary=city.functional_zones()
 	var result:={"inspiration_multiplier":1.,"artisan_sources":[],"mutual":{},"components":{}}
-	if not zones.enabled or not zones.network_ready:return result
+	if not city.CreationPolicy.is_free(city) or city._region_network_revision!=city.revision:return result
+	var zones:Dictionary=city.functional_zones()
 	var ids:Array=zones.houses.keys();ids.sort()
 	for id:String in ids:
 		var house:Dictionary=zones.houses[id]
@@ -30,11 +30,25 @@ static func for_city(city:RefCounted)->Dictionary:
 			if kind in house.kinds:group[kind].append(id)
 		if "artisan" in house.kinds:result.artisan_sources.append(id)
 	for group:Dictionary in result.components.values():
+		var home_set: Dictionary = {}
+		for hid: String in group.courtyard: home_set[hid] = true
+		var market_set: Dictionary = {}
+		for mid: String in group.waterfront: market_set[mid] = true
+		var union_arr: Array = []
+		for id: String in group.members:
+			if home_set.has(id) or market_set.has(id): union_arr.append(id)
 		for id:String in group.members:
-			var home:bool=id in group.courtyard;var market:bool=id in group.waterfront
+			var home:bool=home_set.has(id);var market:bool=market_set.has(id)
 			var peers:Array=[]
-			for other:String in group.members:
-				if other!=id and ((home and other in group.waterfront) or (market and other in group.courtyard)):peers.append(other)
+			if home and market:
+				peers = union_arr.duplicate()
+				peers.erase(id)
+			elif home:
+				peers = group.waterfront.duplicate()
+				if market_set.has(id): peers.erase(id)
+			elif market:
+				peers = group.courtyard.duplicate()
+				if home_set.has(id): peers.erase(id)
 			result.mutual[id]=peers
 	if not result.artisan_sources.is_empty():result.inspiration_multiplier=1.35
 	return result

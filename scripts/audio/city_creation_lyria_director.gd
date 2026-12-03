@@ -3,6 +3,7 @@ extends Node
 const Bundle=preload("res://scripts/audio/city_creation_lyria_bundle.gd")
 const Affinity=preload("res://scripts/audio/city_creation_music_affinity.gd")
 const Envelope=preload("res://scripts/audio/city_creation_affinity_envelope.gd")
+const TransportLease=preload("res://scripts/audio/city_creation_transport_lease.gd")
 var affinity:=Affinity.new()
 var envelope:=Envelope.new()
 var prepared:Dictionary={}
@@ -18,7 +19,7 @@ var retired:=false
 var player:AudioStreamPlayer
 
 static func start(music:Node,path:String)->Dictionary:
-	if music._loading or music._pluck_city==null or music.get_node_or_null("LyriaSpatialPreview")!=null or music.get_node_or_null("GameMusicPlayer")!=null or music.phonograph.active or music.has_meta("authored_score"):return {"ok":false,"reason":"music_context_busy"}
+	if TransportLease.is_busy(music):return {"ok":false,"reason":"music_context_busy"}
 	var ready:=Bundle.read(path)
 	if not ready.ok:return ready
 	var node=load("res://scripts/audio/city_creation_lyria_director.gd").new()
@@ -27,17 +28,12 @@ static func start(music:Node,path:String)->Dictionary:
 
 func _ready()->void:
 	var music:=get_parent()
+	var conductor:=music.get_node_or_null("AudioConductor") if music!=null else null
+	if conductor!=null:conductor.register_lyria_preview(self)
 	city_id=music._pluck_city.get_instance_id();preferences=JSON.stringify(music._pluck_city.creative_settings.music)
-	was_processing=music.is_processing();music.set_process(false);began=Time.get_ticks_msec()
-	for child:Node in music.get_children():
-		if child==self or child is AudioStreamPlayer:continue
-		suspended[child]=child.is_processing();child.set_process(false)
-	for key:String in music._players:
-		var voice:AudioStreamPlayer=music._players[key]
-		saved[key]={"stream":voice.stream,"playing":voice.playing,"position":voice.get_playback_position(),"db":voice.volume_db,"bus":voice.bus}
-		voice.stop()
-	for voice:AudioStreamPlayer in music._effects:voice.stop()
-	player=music._players.foundation;player.stream=prepared.stream;player.bus="Master";player.volume_linear=0.;player.play()
+	began=Time.get_ticks_msec()
+	player=TransportLease.acquire(music,self,"lyria_preview",saved,suspended)
+	player.stream=prepared.stream;player.play()
 	if not prepared.fallback:prepared.stream.set_sync_stream_volume(1,linear_to_db(.4))
 	player.finished.connect(stop)
 
@@ -65,17 +61,13 @@ func stop()->void:
 	if retired:return
 	retired=true
 	var music:=get_parent()
+	var conductor:=music.get_node_or_null("AudioConductor") if music!=null else null
+	if conductor!=null:conductor.unregister_lyria_preview(self)
 	if player.finished.is_connected(stop):player.finished.disconnect(stop)
 	player.stop();player.stream_paused=false
 	var same_city:bool=music._pluck_city!=null and music._pluck_city.get_instance_id()==city_id
-	for key:String in saved:
-		var voice:AudioStreamPlayer=music._players[key];var row:Dictionary=saved[key]
-		voice.stream=row.stream if same_city else music._original_streams.get(key)
-		voice.bus=row.bus;voice.volume_db=row.db
-		if voice.stream!=null and (row.playing or not same_city):voice.play(float(row.position) if same_city else 0.)
-	for child:Node in suspended:
-		if is_instance_valid(child):child.set_process(suspended[child])
-	music.remove_meta("lyria_spatial_preview");music.set_process(was_processing);queue_free()
+	TransportLease.release(music,self,saved,suspended,same_city)
+	music.remove_meta("lyria_spatial_preview");queue_free()
 
 func _exit_tree()->void:
 	if not retired and is_instance_valid(get_parent()):stop()

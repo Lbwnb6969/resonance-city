@@ -16,7 +16,8 @@ const FRINGE_SAMPLE_SCALE := 0.25
 const PALACE_FLOWER_RADIUS := 14.0
 const GrassMask := preload("res://scripts/visual/city_creation_grass_mask.gd")
 const Frontage := preload("res://scripts/world/city_creation_frontage.gd")
-const LawnShader = preload("res://scripts/visual/shaders/creation_lawn.gdshader")
+const TallGrassShader = preload("res://scripts/visual/shaders/creation_lawn.gdshader")
+const ShortLawnShader = preload("res://scripts/visual/shaders/creation_short_lawn.gdshader")
 const Outcrops = preload("res://scripts/visual/city_creation_outcrops.gd")
 const ShorePalette = preload("res://scripts/visual/city_creation_shore_palette.gd")
 var state: RefCounted
@@ -83,6 +84,10 @@ func rebuild(visible_by_block: Dictionary, dirty: Array[Vector2i], shared_masks:
 	palace_centers=centers
 	obstacle_index=preload("res://scripts/visual/city_creation_ground_obstacle_bins.gd").new()
 	obstacle_index.prepare(state,entrances)
+	if record_only and candidates.size() >= 8:
+		_rebuild_record_only_parallel(visible_by_block, candidates, shared_masks, entrances, centers)
+		elapsed_ms = float(Time.get_ticks_usec() - started) / 1000.0
+		return
 	for block: Vector2i in candidates:
 		var stage_started := Time.get_ticks_usec()
 		var members: Array = visible_by_block.get(block, [])
@@ -176,6 +181,88 @@ func rebuild(visible_by_block: Dictionary, dirty: Array[Vector2i], shared_masks:
 		last_changed += 1
 	elapsed_ms = float(Time.get_ticks_usec() - started) / 1000.0
 
+func _rebuild_record_only_parallel(visible_by_block: Dictionary, candidates: Array[Vector2i], shared_masks: Dictionary, entrances: Dictionary, centers: Array[Vector2]) -> void:
+	var work: Array = []
+	var stage_started := Time.get_ticks_usec()
+	for block: Vector2i in candidates:
+		var members: Array = visible_by_block.get(block, [])
+		var obstacles: Array = obstacle_index.fingerprint(block)
+		var obstacle_fingerprint := hash(obstacles)
+		var height_bounds := Rect2(Vector2(block) * BLOCK_SIZE, Vector2.ONE * BLOCK_SIZE).grow(1.0)
+		var height_signature: int = state._ground_terrain.region_signature(height_bounds)
+		var base_fingerprint := hash([obstacle_fingerprint, height_signature])
+		var rock_plants := Outcrops.plant_rows(state, block)
+		var local_palaces: Array[Vector2] = []
+		for center: Vector2 in centers:
+			if height_bounds.has_point(center) or center.distance_to(center.clamp(height_bounds.position, height_bounds.end)) <= PALACE_FLOWER_RADIUS:
+				local_palaces.append(center)
+		var fingerprint := hash([members, base_fingerprint, rock_plants, local_palaces])
+		if fingerprints.get(block, -1) == fingerprint:
+			continue
+		fingerprints[block] = fingerprint
+		block_counts.erase(block)
+		base_counts.erase(block)
+		_prepare_samples(block, obstacles)
+		var reuse_mask: GrassMask = shared_masks.get(block)
+		if reuse_mask == null and query_fingerprints.get(block, -1) == obstacle_fingerprint:
+			reuse_mask = query_masks.get(block)
+		var reuse_base: bool = base_fingerprints.get(block, -1) == base_fingerprint
+		work.append({
+			"block": block, "members": members, "obs_fp": obstacle_fingerprint, "base_fp": base_fingerprint,
+			"rock_plants": rock_plants, "local_palaces": local_palaces, "reuse_mask": reuse_mask,
+			"reuse_base": reuse_base, "prev_lawn": base_records.get(block, []) if reuse_base else [],
+			"prev_accents": base_accents.get(block, {}) if reuse_base else {},
+		})
+	stage_ms.fingerprint += float(Time.get_ticks_usec() - stage_started) / 1000.0
+	if work.is_empty(): return
+	var results: Array = []
+	results.resize(work.size())
+	var t_work := Time.get_ticks_usec()
+	var job := func(wi: int) -> void:
+		var item: Dictionary = work[wi]
+		var block: Vector2i = item.block
+		var qstate: GrassMask = item.reuse_mask
+		if qstate == null:
+			qstate = GrassMask.new()
+			qstate.setup(state, block, entrances, obstacle_index)
+		var batches := {"lawn": [], "grass": [], "flower": [], "stone": [], "boulder_a": [], "boulder_b": []}
+		var new_accents: Dictionary = item.prev_accents
+		if not bool(item.reuse_base):
+			new_accents = {"grass": [], "flower": []}
+			_add_short_meadow(block, batches.lawn, qstate, new_accents)
+		else:
+			batches.lawn = item.prev_lawn
+		for part: String in new_accents:
+			batches[part].append_array(new_accents[part])
+		for plant: Dictionary in item.members:
+			_add_plant_clumps(block, plant, batches, qstate)
+		var pcount := _add_palace_flowers(block, batches.flower, qstate, item.local_palaces)
+		var rocks := Outcrops.records(state, block, qstate, item.rock_plants)
+		batches.boulder_a = rocks.boulder_a
+		batches.boulder_b = rocks.boulder_b
+		var total := 0
+		for part: String in batches: total += Array(batches[part]).size()
+		results[wi] = {"qstate": qstate, "batches": batches, "accents": new_accents, "pcount": pcount, "count": total}
+	var gid := WorkerThreadPool.add_group_task(job, work.size(), 4, true, "MeadowBlocks")
+	WorkerThreadPool.wait_for_group_task_completion(gid)
+	stage_ms.base += float(Time.get_ticks_usec() - t_work) / 1000.0
+	for wi in range(work.size()):
+		var item: Dictionary = work[wi]
+		var res: Dictionary = results[wi]
+		var block: Vector2i = item.block
+		query_masks[block] = res.qstate
+		query_fingerprints[block] = item.obs_fp
+		shared_masks[block] = res.qstate
+		if not bool(item.reuse_base):
+			base_records[block] = res.batches.lawn
+			base_accents[block] = res.accents
+			base_fingerprints[block] = item.base_fp
+		base_counts[block] = Array(res.batches.lawn).size()
+		palace_flower_counts[block] = int(res.pcount)
+		prepared_blocks[block] = res.batches
+		if int(res.count) > 0: block_counts[block] = int(res.count)
+		last_changed += 1
+
 func _add_palace_flowers(block: Vector2i,flowers: Array,mask: GrassMask,centers: Array[Vector2])->int:
 	if centers.is_empty():return 0
 	var original_count:=flowers.size()
@@ -234,21 +321,31 @@ func set_water_field(texture: Texture2DArray) -> void:
 	for part in ["lawn", "grass"]:
 		if materials.has(part): materials[part].set_shader_parameter("water_field",texture)
 
+static var _static_base_candidates: Dictionary = {}
+
 func _add_short_meadow(block: Vector2i, records: Array, query_state: GrassMask, accents: Dictionary = {}) -> int:
 	var first := records.size()
 	if not base_candidates.has(block):
-		base_candidates[block] = _build_base_candidates(block)
+		if not _static_base_candidates.has(block):
+			_static_base_candidates[block] = _build_base_candidates(block)
+		base_candidates[block] = _static_base_candidates[block]
+	var terrain: RefCounted = state._ground_terrain
+	var gentle: bool = terrain.is_region_gentle(Rect2(Vector2(block) * BLOCK_SIZE, Vector2.ONE * BLOCK_SIZE))
 	for candidate: Dictionary in base_candidates[block]:
 		var at: Vector2 = candidate.at
 		var custom := _sample(block, at, query_state, LAWN_SAMPLE_SCALE)
 		if custom.b < 0.0: continue
-		var rockiness: float = state._ground_terrain.rockiness_at(at)
-		if not Outcrops.grass_kept(at,rockiness): continue
-		custom.b *= lerpf(1.0,0.25,rockiness)
+		var rockiness := 0.0
+		if not gentle:
+			rockiness = terrain.rockiness_at(at)
+			if not Outcrops.grass_kept(at,rockiness): continue
+			custom.b *= lerpf(1.0,0.25,rockiness)
 		# _sample caches obstacle data only. Each record owns its species;
 		# never put morphology into the shared clearance cache.
 		custom.a = candidate.species
-		records.append([_grounded_transform(candidate.transform, at), candidate.tint, custom])
+		var xf: Transform3D = candidate.transform
+		xf.origin.y += terrain.height_at(at) + 0.02
+		records.append([xf, candidate.tint, custom])
 		if not accents.is_empty():
 			if candidate.accent:_append(accents.grass, block, at, Vector3(1.0, 0.90, 1.0), candidate.yaw, candidate.tint, -0.003, custom)
 			if candidate.wildflower and rockiness<0.35:
@@ -328,7 +425,7 @@ func _build_base_candidates(block: Vector2i) -> Array:
 				var flower := (bits >> 8) % 3 != 0
 				# Flowers occupy open short meadow too; tall grass accents keep
 				# their denser-patch gate. One mother owns each tiny bloom trio.
-				var wildflower:=child==0 and patch>.40 and (bits&255)<22 and flower
+				var wildflower:=child==0 and patch>.38 and (bits&255)<32 and flower
 				if not WORLD_RECT.has_point(at): continue
 				if Vector2i(floori(at.x / BLOCK_SIZE), floori(at.y / BLOCK_SIZE)) != block: continue
 				var edge := minf(minf(at.x - WORLD_RECT.position.x, WORLD_RECT.end.x - at.x),
@@ -598,14 +695,15 @@ func _append(records: Array, block: Vector2i, at: Vector2, scale_value: Vector3,
 	records.append([_grounded_transform(Transform3D(basis, local), at), tint, custom])
 
 func _grounded_transform(transform: Transform3D, at: Vector2, stone: bool = false) -> Transform3D:
-	var height: float = state.ground_height(at)
+	var terrain: RefCounted = state._ground_terrain
+	var height: float = terrain.height_at(at)
 	if stone:
 		# Four footprint samples seat the small ellipsoid into a bank instead
 		# of leaving its downhill edge suspended; candidate tuples stay flat.
 		for axis: Vector3 in [transform.basis.x, transform.basis.z]:
 			var offset := Vector2(axis.x, axis.z)
-			height = minf(height, state.ground_height(at + offset))
-			height = minf(height, state.ground_height(at - offset))
+			height = minf(height, terrain.height_at(at + offset))
+			height = minf(height, terrain.height_at(at - offset))
 	transform.origin.y += height + 0.02
 	return transform
 
@@ -717,7 +815,7 @@ func _material(part: String) -> Material:
 	var material: Material
 	if part in ["lawn", "grass"]:
 		var lawn := ShaderMaterial.new()
-		lawn.shader = LawnShader
+		lawn.shader = ShortLawnShader if part=="lawn" else TallGrassShader
 		ShorePalette.configure(lawn)
 		lawn.set_shader_parameter("detail",detail if part == "lawn" else 1.0)
 		lawn.set_shader_parameter("tall_grass",1.0 if part=="grass" else 0.0)
@@ -748,7 +846,7 @@ void vertex() {
 	VERTEX.z += breeze * 0.009 * tip_weight * tip_weight;
 }
 void fragment() {
-	ALBEDO = clump_tint.rgb;
+	ALBEDO = clump_tint.rgb * mix(0.88, 1.10, tip_weight);
 	ROUGHNESS = 1.0;
 }
 """

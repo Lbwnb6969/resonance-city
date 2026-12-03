@@ -60,7 +60,7 @@ static func build(renderer, root: Node3D, house: Dictionary) -> void:
 		if not pitched:_roof(renderer,hall,wing+.14,2.03,.02,.30,side*(middle+wing)*.5,tile)
 		for z: float in [-.94,.94]: renderer._box(hall,Vector3(wing,.09,.20),Vector3(side*(middle+wing)*.5,.015,z),stone)
 	# Tall shallow portico attaches to the existing central front doorway.
-	var front := Node3D.new(); hall.add_child(front); front.position=Vector3(0,-1.70,1.0); front.scale.y=1.42
+	var front := Node3D.new(); hall.add_child(front); front.position=Vector3(plan.get("portico_x",0.),-1.70,1.0); front.scale.y=1.42
 	Neo._portico(renderer,front,stone,stone.albedo_color,not pitched)
 	front.name="GuildhallHighPortico"
 	var body := StaticBody3D.new(); hall.add_child(body)

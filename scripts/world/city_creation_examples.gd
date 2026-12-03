@@ -3,6 +3,11 @@ extends RefCounted
 ## no personal collection file or currently open city is touched here.
 const State := preload("res://scripts/world/city_creation_state.gd")
 const COVER_DIRECTORY := "res://资源/界面/示范河湾/"
+const SCENIC_CATALOG := [
+	{"id":"example_swiss_alps","file":"瑞士晴岚雪岭样例.json","title":"晴岚雪岭木屋镇","summary":"瑞士晴岚下的阿尔卑斯木屋、雕花花箱、双拱石桥与登高台地。","focus":[-2.5,1.4,1.5],"zoom":25.0,"pitch":0.19,"yaw":0.54,"atmosphere_preset":"alpine_swiss"},
+	{"id":"example_autumn_gorge","file":"红叶枫谷样例.json","title":"枫谷暖秋诗画村","summary":"红叶溪谷中的围合内院、原木跨河桥、锦鲤睡莲池与金秋木屋。","focus":[-1.5,1.2,1.0],"zoom":24.5,"pitch":0.18,"yaw":0.48,"atmosphere_preset":"autumn_harvest"},
+	{"id":"example_starlight_bay","file":"星夜碧湾样例.json","title":"星夜碧湾灯火城","summary":"温暖星夜下的水岸连拱廊、钟楼花房、明月河影与万家灯火。","focus":[-1.0,1.2,1.5],"zoom":25.0,"pitch":0.17,"yaw":0.48,"light_phase":2,"atmosphere_preset":"warm_starlight"},
+]
 const CATALOG := [
 	{"id":"example_flagship","file":"四库共鸣交响大城样例.json","title":"四库共鸣交响大城","summary":"127座建筑、四时代街区与六座地标，沿电车与石阶巡游两岸。","focus":[0.0,1.2,2.0],"zoom":88.0,"pitch":0.86,"yaw":0.34},
 	{"id":"example_creation","file":"创作河湾样例.json","title":"创作河湾","summary":"从小屋与街道开始，接着画出自己的河湾。","focus":[-3.0,0.7,0.0],"zoom":25.0,"pitch":0.64},
@@ -26,11 +31,19 @@ const CATALOG := [
 static var _entries_cache: Array[Dictionary] = []
 
 
+static func _all_catalog() -> Array:
+	var out: Array = [CATALOG[0]]
+	out.append_array(SCENIC_CATALOG)
+	for i in range(1, CATALOG.size()):
+		out.append(CATALOG[i])
+	return out
+
+
 static func entries() -> Array[Dictionary]:
 	# These bundled resources are immutable during a play session. Validate each
 	# once for the gallery; selected entries are re-read and validated on opening.
 	if _entries_cache.is_empty():
-		for row: Dictionary in CATALOG:
+		for row: Dictionary in _all_catalog():
 			var loaded := read(str(row.id))
 			_entries_cache.append({"id":str(row.id),"title":str(row.title),"summary":str(row.summary),
 				"cover_path":COVER_DIRECTORY + str(row.id) + ".png","valid":bool(loaded.ok)})
@@ -39,7 +52,7 @@ static func entries() -> Array[Dictionary]:
 
 static func read(id: String) -> Dictionary:
 	var row: Dictionary = {}
-	for candidate: Dictionary in CATALOG:
+	for candidate: Dictionary in _all_catalog():
 		if candidate.id == id:
 			row = candidate
 			break
@@ -58,4 +71,6 @@ static func read(id: String) -> Dictionary:
 	var view := {"focus":row.focus.duplicate(),"yaw":float(row.get("yaw",0.62)),
 		"pitch":float(row.pitch),"zoom":float(row.zoom),"evening":bool(row.get("evening",false)),
 		"light_phase":int(row.get("light_phase",1 if bool(row.get("evening",false)) else 0))}
+	if row.has("atmosphere_preset"):
+		view["atmosphere_preset"] = str(row.atmosphere_preset)
 	return {"ok":true,"message":"示范河湾已读取","world":city.snapshot(),"view":view,"title":str(row.title),"id":id}

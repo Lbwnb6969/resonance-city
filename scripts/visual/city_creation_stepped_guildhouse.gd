@@ -7,6 +7,7 @@ static func build(r,parent:Node3D,house:Dictionary)->void:
 	var wall:=Wall.source(palette[0],null,"component",Wall.Kind.PLASTER);var stone:=Wall.source(palette[0].lerp(Color("ecdfc5"),.7),null,"component",Wall.Kind.STONE)
 	var tile:=ShaderMaterial.new();tile.shader=r.JoinedRoofShader;tile.set_shader_parameter("roof_color",palette[1])
 	var records:Array=[];var chimneys:Array=[]
+	var primary: Dictionary = r._primary_entrance(house)
 	for row:Dictionary in Plan.bays(r.state,house):
 		var node:=Node3D.new();node.name="SteppedGuildRoof_"+str(row.cell.id);parent.add_child(node);node.position=row.center;node.rotation.y=row.angle
 		var half:float=row.depth*.5;var roof_end:=half-.145
@@ -18,7 +19,7 @@ static func build(r,parent:Node3D,house:Dictionary)->void:
 			for i in range(8):
 				var column:=mini(i,7-i);var height:=.38+column*.22;var x:float=-.9+(i+.5)*.225
 				r._box(gable,Vector3(.225,height,.12),Vector3(x,height*.5,0),wall).name="GuildStepBody"
-				r._box(gable,Vector3(.225,.07,.17),Vector3(x,height-.035,0),stone).name="GuildStepCap"
+				r._box(gable,Vector3(.225,.049,.215),Vector3(x,height-.0125,0),stone).name="GuildStepCap"
 			var badge:MeshInstance3D=r._cylinder(gable,.105,.105,.026,Vector3(0,.29,side*.073),Wall.component(r,palette[2],Wall.Kind.TIMBER),12);badge.rotation.x=PI*.5;badge.name="CarvedGuildRoundel"
 			var iron:=Wall.component(r,Color("4a504a"),Wall.Kind.METAL);var vane:=Node3D.new();vane.name="GuildWeatherVane";gable.add_child(vane)
 			r._box(vane,Vector3(.025,.23,.025),Vector3(0,1.15,0),iron).name="GuildWeatherStem"
@@ -32,6 +33,12 @@ static func build(r,parent:Node3D,house:Dictionary)->void:
 			r._box(node,Vector3(.29,.07,.32),at+Vector3(0,.275,0),wall)
 			chimneys.append(node.transform*(at+Vector3(0,.32,0)))
 		pick(node,house,row.cell)
+		if records.is_empty():
+			var side := 1.
+			if not primary.is_empty():
+				var local_z := Vector2(sin(float(row.angle)),cos(float(row.angle)))
+				if local_z.dot(Vector2(primary.side))<0.:side=-1.
+			preload("res://scripts/visual/city_creation_special_roof_craft.gd").hoist(r,node,side*(half-.085),side,palette[2])
 		records.append({"version":Plan.VERSION,"cell_id":str(row.cell.id),"center":row.center,"depth":row.depth,"angle":row.angle,"steps":4,"height":1.04})
 	parent.set_meta("stepped_guildhouse",records);parent.set_meta("prototype_caption","阶梯山墙行会");parent.set_meta("chimneys",chimneys)
 static func pick(node:Node3D,house:Dictionary,cell:Dictionary)->void:

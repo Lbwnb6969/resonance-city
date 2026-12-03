@@ -26,7 +26,7 @@ func _process(delta:float)->void:
 
 func refresh()->void:
 	var city:RefCounted=demo.state
-	if demo.life.last_revision!=city.revision:return
+	if demo.edit_pending() or demo._edit_ui_pending or demo.life.last_revision!=city.revision:return
 	var scenery:Node3D=demo.get_meta("street_wonders")
 	var key:Array=[demo.town.get_instance_id(),city.get_instance_id(),city.revision,scenery.epoch,scenery.layers.size()]
 	var samples:Node3D=demo.get_node_or_null("TraditionScenery/SecondStudyScenery")
@@ -72,6 +72,10 @@ func _collect(scenery:Node3D)->void:
 		candidates.append({"at":at,"width":maxf(3.,top*.9),"height":maxf(3.,top*1.4)})
 	for road:Dictionary in demo.state.roads:
 		if not demo.town.road_roots.has(str(road.id)):continue
+		var road_node:Node3D=demo.town.road_roots[str(road.id)]
+		var bridge_halos:Node=road_node.get_node_or_null("ClassicalDoubleArchBridge/LampHalos")
+		if bridge_halos!=null and bridge_halos.has_meta("lamp_positions"):
+			for pt:Vector3 in bridge_halos.get_meta("lamp_positions"):sources.append((bridge_halos as Node3D).to_global(pt))
 		for bridge:Dictionary in demo.state.road_profile(road).get("bridge_runs",[]):
 			if str(bridge.get("family",""))=="clockwork_truss":continue
 			var point:Dictionary=Bridges._point(bridge.samples,(float(bridge.start)+float(bridge.end))*.5)

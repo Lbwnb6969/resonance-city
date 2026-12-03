@@ -5,7 +5,7 @@ const SafeInstances = preload("res://scripts/visual/city_creation_safe_instances
 ## Renders all rooftop birds and meadow butterflies/fireflies in 2 MultiMesh batches.
 
 const MAX_BIRDS := 18
-const MAX_FLUTTER := 28
+const MAX_FLUTTER := 36
 var state: RefCounted
 var birds_mm: MultiMeshInstance3D
 var flutter_mm: MultiMeshInstance3D
@@ -129,9 +129,9 @@ void vertex() {
 }
 void fragment() {
 	vec3 day_col = v_col;
-	vec3 firefly_col = vec3(0.92, 0.96, 0.42);
+	vec3 firefly_col = vec3(1.0, 0.90, 0.42);
 	ALBEDO = mix(day_col, firefly_col, night_firefly);
-	EMISSION = firefly_col * (night_firefly * 1.65 * v_pulse);
+	EMISSION = firefly_col * (night_firefly * 1.85 * v_pulse);
 	ROUGHNESS = 0.85;
 }
 """
@@ -185,9 +185,25 @@ func refresh_habitats(renderer: Node3D = null) -> void:
 			var pt: Array = water.points[0]
 			_nectars.append(Vector3(float(pt[0]), 0.35, float(pt[1])))
 	for plant: Dictionary in state.plants:
-		if str(plant.get("kind", "")) == "shrub":
+		var pkind := str(plant.get("kind", ""))
+		if pkind in ["shrub", "pink_flower", "white_flower", "yellow_flower", "weeping_willow"]:
 			var p := Vector2(float(plant.position[0]), float(plant.position[1]))
-			_nectars.append(Vector3(p.x, state.ground_height(p) + 0.55, p.y))
+			var py := 1.45 if pkind == "weeping_willow" else 0.55
+			_nectars.append(Vector3(p.x, state.ground_height(p) + py, p.y))
+	# Natural riverside reed/firefly anchors so dusk & starry-night banks shimmer organically
+	for rz: float in [-18.0, -10.0, -2.0, 6.0, 14.0, 22.0]:
+		var side := -1.0 if int(absf(rz)) % 4 == 2 else 1.0
+		var rx: float = state.river_x(rz) + side * 2.75
+		_nectars.append(Vector3(rx, maxf(0.15, state.ground_height(Vector2(rx, rz))) + 0.42, rz))
+	for lm: Dictionary in state.get("placed_landmarks"):
+		var pos: Array = lm.get("position", [0.0, 0.0])
+		var bp := str(lm.get("blueprint", ""))
+		var by := float(lm.get("base_y", 0.0))
+		var perch_y := 5.38 if bp == "riverbank" else 3.28 if bp == "highland" else 3.68 if bp == "courtyard" else 6.98
+		_perches.append(Vector3(float(pos[0]), by + perch_y, float(pos[1])))
+		if bp == "courtyard":
+			_nectars.append(Vector3(float(pos[0]) - 1.5, by + 1.05, float(pos[1])))
+			_nectars.append(Vector3(float(pos[0]) + 1.5, by + 1.05, float(pos[1])))
 
 	# Townscaper BirdFlock optimal count adaptation
 	var target_birds := clampi(int(sqrt(float(_perches.size())) * 2.4), 0, MAX_BIRDS)
@@ -195,9 +211,9 @@ func refresh_habitats(renderer: Node3D = null) -> void:
 		var idx := _birds.size()
 		var home_perch: Vector3 = _perches[idx % _perches.size()]
 		_birds.append({
-			"pos": home_perch + Vector3(0, 2.5 + float(idx % 3), 0),
+			"pos": home_perch if _night else home_perch + Vector3(0, 2.5 + float(idx % 3), 0),
 			"target": home_perch,
-			"mode": "flying",
+			"mode": "perched" if _night else "flying",
 			"timer": float(idx) * 1.3,
 			"phase": float(idx) * 1.7,
 			"yaw": 0.0,
@@ -320,10 +336,11 @@ func _write_bird(i:int,flap:float)->void:
 func _write_flutters()->void:
 	for i in range(_flutters.size()):
 		var f: Dictionary = _flutters[i]
-		var ph := float(f.phase) + _time * 1.4
+		var ph := float(f.phase) + _time * (0.95 if _night else 1.4)
 		var offset := Vector3(sin(ph * 1.3) * 0.85, 0.25 + sin(ph * 2.1) * 0.22, cos(ph * 0.9) * 0.85)
 		var pos: Vector3 = Vector3(f.anchor) + offset
 		var yaw := atan2(cos(ph * 1.3), -sin(ph * 0.9))
 		SafeInstances.safe_set_instance(flutter_mm.multimesh,i,Transform3D(Basis(Vector3.UP,yaw),pos))
-		flutter_mm.multimesh.set_instance_color(i, f.color)
+		var pulse_col: Color = Color("ffe484").lerp(Color("ffb84d"), 0.5 + 0.5 * sin(ph * 2.4)) if _night else f.color
+		flutter_mm.multimesh.set_instance_color(i, pulse_col)
 		flutter_mm.multimesh.set_instance_custom_data(i, Color(1.0, float(f.phase), 0.0, 0.0))

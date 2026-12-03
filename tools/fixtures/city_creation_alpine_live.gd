@@ -13,7 +13,8 @@ static func shot(demo,out:String,name:String)->bool:
 static func audio_identity(demo)->Array:
 	var result:Array=demo.music.get_children().map(func(n):return n.get_instance_id())
 	for key:String in demo.music.STEMS:
-		var pcm:AudioStreamWAV=demo.music._original_streams[key]
+		var pcm:AudioStreamWAV=demo.music._original_streams.get(key)
+		if pcm==null:result.append([key,0,""]);continue
 		var digest:=HashingContext.new();digest.start(HashingContext.HASH_SHA256);digest.update(pcm.data)
 		result.append([key,pcm.get_instance_id(),digest.finish().hex_encode()])
 	return result

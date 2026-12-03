@@ -1,10 +1,14 @@
 extends RefCounted
 const Harmony=preload("res://scripts/audio/city_creation_game_music_harmony.gd")
+const Feedback=preload("res://scripts/audio/city_creation_musical_feedback.gd")
 const RATE:=22050
 var host:Node
 var bank:Dictionary={}
 var originals:Dictionary={}
 var events:Array=[]
+var _phrase_step:=0
+var _last_phrase_ms:=-10000
+const PHRASE_OFFSETS:Array[int]=[0,2,4,7,9,12]
 static func wood_pcm()->PackedFloat32Array:
 	var pcm:=PackedFloat32Array();pcm.resize(roundi(RATE*.42));var seed:=81631;var low:=0.
 	for i in range(roundi(RATE*.12)):
@@ -50,11 +54,20 @@ static func plan_key(music:Node,timbre:String,midi:int)->String:
 static func resolve(music:Node,wave:AudioStreamWAV,onset:float)->AudioStreamWAV:
 	var active:=Harmony.node(music)
 	return active.cues.resolve_wave(wave,onset) if active!=null else null
+func play(kind:String,at:Vector2=Vector2.ZERO)->Dictionary:
+	if host==null or host.music==null:return {}
+	var mapped := "enclosure_echo" if kind=="terrace" else kind
+	return Feedback.play(host.music,mapped,at)
 func resolve_wave(source:AudioStreamWAV,onset:float)->AudioStreamWAV:
-	if source.has_meta("life_foley_kind"):return source
+	if source.has_meta("life_foley_kind") or source.has_meta("musical_feedback_phrase"):return source
 	var note:Dictionary=source.get_meta("candidate_note",originals.get(source.get_instance_id(),{}));var harmony:=Harmony.current(host.music,onset);var midi:=-1;var timbre:="physical_wood";var dyad:=false
 	if not note.is_empty() and not harmony.unpitched and int(note.get("midi",-1))>=0:
-		midi=Harmony.snap(int(note.midi),harmony.pitch_classes);timbre=str(note.get("timbre","pluck"));dyad=note.get("dyad",false)
+		var now_ms:=Time.get_ticks_msec()
+		if now_ms-_last_phrase_ms<=2800:_phrase_step=(_phrase_step+1)%PHRASE_OFFSETS.size()
+		else:_phrase_step=0
+		_last_phrase_ms=now_ms
+		var lifted_midi:=clampi(int(note.midi)+PHRASE_OFFSETS[_phrase_step],48,84)
+		midi=Harmony.snap(lifted_midi,harmony.pitch_classes);timbre=str(note.get("timbre","pluck"));dyad=note.get("dyad",false)
 	var wave:AudioStreamWAV=_wave(timbre,midi,dyad).duplicate();wave.set_meta("candidate_harmony",{"source_id":host.prepared.manifest.source_id,"signature":harmony.signature,"position":onset,"timeline_second":harmony.timeline_second,"pitch_classes":harmony.pitch_classes,"midi":midi,"unpitched":midi<0})
 	events.append(wave.get_meta("candidate_harmony"))
 	if events.size()>64:events.pop_front()

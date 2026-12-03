@@ -18,7 +18,8 @@ func run()->void:
 	check(report.houses.values().all(func(h):return h.connected),"all six public houses connect at real selected entrances")
 	for pair:Array in [["h1","courtyard"],["h3","artisan"],["h4","civic"],["h5","waterfront"]]:
 		check(pair[1] in report.houses[pair[0]].kinds,"actual functional source "+str(pair))
-	check(report.zones.any(func(z):return z.kind=="courtyard" and z.members==["h1","h2"]),"nearby courtyard houses form one physical zone")
+	check(report.zones.any(func(z):return z.kind=="courtyard" and z.members==["h1","h2","h3","h4","h5"]),"adjacent residential footprints form one transitive courtyard zone, including homes with additional traits")
+	check(report.spaces.filter(func(s):return s.kind=="courtyard").all(func(s):return s.stage=="trait"),"proximity alone does not claim a physically enclosed courtyard")
 	check(report.zones.any(func(z):return z.kind=="courtyard" and z.members==["h6"]),"distant same-component home remains separate")
 	check(report.houses.h1.component==report.houses.h6.component,"distance separation is not fabricated road disconnection")
 	check(report.houses.h5.water_distance<=5.2,"actual authored pond distance contributes evidence")

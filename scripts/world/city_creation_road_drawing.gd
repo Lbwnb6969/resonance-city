@@ -63,7 +63,7 @@ static func add(city:RefCounted,points: Array[Vector2],style: String = "path",as
 			road.bridge = bool(valid.bridge)
 			city.roads[index] = road
 			city._commit(before,"升级"+str(Upgrade.NAMES[valid.style]))
-			return {"ok":true,"message":valid.message,"road_id":road.id,"upgrade_road_id":road.id,"width":valid.width,"style":valid.style,"upgraded":true,"no_op":false}
+			return {"ok":true,"message":valid.message,"road_id":road.id,"upgrade_road_id":road.id,"width":valid.width,"style":valid.style,"bridge":bool(road.bridge),"upgraded":true,"no_op":false}
 	var resolved: Array[Vector2] = valid.points
 	var encoded: Array = []
 	var length := 0.0
@@ -85,4 +85,4 @@ static func add(city:RefCounted,points: Array[Vector2],style: String = "path",as
 	city._next_road_id = road_number + 1
 	city._high_watermark.road = road_number
 	city._commit(before, "铺设道路")
-	return {"ok": true, "message": str(Upgrade.NAMES[style])+"已铺好", "road_id": road.id,"connection_at":resolved[-1],"upgrade_road_id":"","width":float(road.width),"style":style,"upgraded":false,"no_op":false}
+	return {"ok": true, "message": str(Upgrade.NAMES[style])+"已铺好", "road_id": road.id,"connection_at":resolved[-1],"upgrade_road_id":"","width":float(road.width),"style":style,"bridge":bool(road.bridge),"span":snappedf(length,0.01),"upgraded":false,"no_op":false}

@@ -52,7 +52,7 @@ func run()->void:
 		elif mode.begins_with("terrain_"):
 			only("terrain")
 			if mode in ["terrain_albedo","terrain_albedo_bound"]:
-				var shader:=Shader.new();shader.code=demo.town.ground_material.shader.code.replace("render_mode diffuse_burley, specular_disabled;","render_mode unshaded;");copied=override_layer("terrain",shader,mode=="terrain_albedo_bound")
+				var shader:=Shader.new();shader.code=demo.town.ground_material.shader.code.replace("render_mode diffuse_burley, specular_schlick_ggx;","render_mode unshaded;");copied=override_layer("terrain",shader,mode=="terrain_albedo_bound")
 			else:override_layer("terrain",plain_shader(mode=="terrain_world"))
 		elif mode=="meadow_plain":
 			only("meadow")

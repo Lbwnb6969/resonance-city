@@ -109,6 +109,7 @@ var meadow: Node3D
 var road_draft_field=preload("res://scripts/visual/city_creation_road_draft_field.gd").new()
 var _preview_height_key: Array=[]
 var _preview_heights: Dictionary={}
+var _fp_mutex := Mutex.new()
 var ground_material: ShaderMaterial
 var terrain_surface: Node3D
 var background_trees: Array[Dictionary] = []
@@ -156,6 +157,7 @@ var bread_fingerprints: Dictionary = {}
 const DISTRICT_COLORS := {"warm":Color("c9ab72"),"deep":Color("73afb4"),"weave":Color("b79abd"),"market":Color("d69b78"),"sylvan":Color("8aaa8c")}
 const DISTRICT_NAMES := {"warm":"暖庭","deep":"深流","weave":"织机","market":"市集长街","sylvan":"林间静谧"}
 var road_outlines: Dictionary = {}
+var road_paving_seams = preload("res://scripts/visual/city_creation_road_paving_seams.gd").new()
 var buildings: Node3D
 var landscape: Node3D
 var water_layer: Node3D
@@ -184,6 +186,7 @@ var house_geometry_cache:Dictionary={}
 var _house_dependency_revision:=-1
 var _house_dependency_global:=0
 var _house_dependency_bounds:Dictionary={}
+var _house_dependency_hits:=0
 var house_roots: Dictionary = {}
 var road_fingerprints: Dictionary = {}
 var road_roots: Dictionary = {}
@@ -277,6 +280,10 @@ func request_budget_rebuild() -> int:
 	if budget_rebuild == null: budget_rebuild = BudgetRebuild.new()
 	return budget_rebuild.request(self)
 
+func prepare_compiler_input(target_generation: int) -> Dictionary:
+	if budget_rebuild == null: budget_rebuild = BudgetRebuild.new()
+	return budget_rebuild.prepare_compiler_input(self, target_generation)
+
 func poll_budget_rebuild(budget_ms: float = 3.5, allow_commit: bool = true) -> Dictionary:
 	if budget_rebuild == null: return {"pending":false,"ready":false,"generation":0,"work_ms":0.0}
 	return budget_rebuild.poll(self,budget_ms,allow_commit)
@@ -298,13 +305,14 @@ func rebuild() -> void:
 	if state == null or buildings == null: return
 	var started := Time.get_ticks_usec()
 	rebuild_stats = {"houses_changed":0,"roads_changed":0,"houses_removed":0,"roads_removed":0,"vegetation_blocks_changed":0,"vegetation_instances":0,"elapsed_ms":0.0}
+	_house_dependency_hits = 0
 	era_road_field.prepare(state);era_road_field.upload()
 	clear_preview()
 	terrain_surface.rebuild()
 	_rebuild_background_trees()
 	_rebuild_water()
 	building_context.prepare(state.houses,state.roads,state)
-	building_input_signature = hash([state.houses,state.roads,state.districts])
+	building_input_signature = building_context.input_signature(state)
 	rebuild_stats["architecture"] = building_context.stats.duplicate()
 	var stage_started := Time.get_ticks_usec()
 	var live_houses: Dictionary = {}
@@ -327,6 +335,7 @@ func rebuild() -> void:
 		rebuild_stats["houses_removed"] += 1
 	update_craft_progress()
 	cafes.update(self,{},true)
+	rebuild_stats["house_dependency_hits"] = _house_dependency_hits
 	rebuild_stats["houses_ms"] = float(Time.get_ticks_usec()-stage_started)/1000.0
 	stage_started = Time.get_ticks_usec()
 	var live_roads: Dictionary = {}
@@ -377,8 +386,9 @@ func rebuild() -> void:
 	budget_rebuild.record_published(state,self)
 
 func _bind_era_road_field()->void:
-	for material:ShaderMaterial in [_shared_road_material(),promenade.road_material(),path_edge.material]:
+	for material:ShaderMaterial in [_shared_road_material(),promenade.road_material()]:
 		if material!=null:era_road_field.bind_material(material)
+	road_paving_seams.bind(_shared_road_material())
 
 func _bind_ground_contact_field() -> void:
 	if grass_world_tint == null:
@@ -604,7 +614,7 @@ func _rebuild_vegetation(shared_masks: Dictionary = {}, forced_blocks: Array[Vec
 	var next_visibility: Dictionary = {}
 	var next_id_blocks: Dictionary = {}
 	var dirty_blocks: Dictionary = {}
-	var entrances: Dictionary = meadow._entrances_by_house()
+	var entrances: Dictionary = state.get_meta("prepared_frontages") if state.has_meta("prepared_frontages") else meadow._entrances_by_house()
 	for block: Vector2i in forced_blocks: dirty_blocks[block] = true
 	for plant: Dictionary in plants:
 		var id := str(plant.get("id", ""))
@@ -847,6 +857,8 @@ func retain_geometry_views()->void:
 
 func _primary_entrance(house: Dictionary) -> Dictionary:
 	var entrances: Array = house_entrances(str(house.id))
+	for entrance: Dictionary in entrances:
+		if bool(entrance.get("primary", false)) and not bool(entrance.get("passage", false)): return entrance
 	if str(house.get("role","residential")) == "workshop":
 		var usable: Dictionary = {}
 		for entrance: Dictionary in entrances:
@@ -910,8 +922,11 @@ func clear_preview() -> void:
 	if preview!=null:preview.remove_meta("shore_request") if preview.has_meta("shore_request") else null
 	if preview == null: return
 	road_draft_field.clear(self)
-	_clear(preview);preview.transform=Transform3D.IDENTITY;preview.remove_meta("design_transform") if preview.has_meta("design_transform") else null
-	for key in ["removal_house","removal_cells","removal_valid","stroke_cells","stroke_valid","stroke_roofs","porch_previews","passage_previews","stepping_previews","terrain_points","terrain_contours","terrain_core_radius"]:
+	var lp := preload("res://scripts/visual/city_creation_light_preview.gd")
+	lp.hide_pool(self)
+	lp.clear_non_pooled(preview)
+	preview.transform=Transform3D.IDENTITY;preview.remove_meta("design_transform") if preview.has_meta("design_transform") else null
+	for key in ["removal_house","removal_cells","removal_valid","stroke_cells","stroke_valid","stroke_roofs","porch_previews","passage_previews","stepping_previews","terrain_points","terrain_contours","terrain_core_radius","prebuild_door_preview"]:
 		if preview.has_meta(key): preview.remove_meta(key)
 
 func show_concert(status: Dictionary) -> void:
@@ -1033,6 +1048,7 @@ func preview_road(points: Array[Vector2], valid: bool = true, width: float = 1.2
 		road_draft_field.update(self,points,width)
 		road_draft_field.material.set_shader_parameter("paved",style in ["promenade","avenue","tram"])
 		road_draft_field.material.set_shader_parameter("surface_pattern",preload("res://scripts/world/city_creation_road_paving.gd").code({"style":style}))
+	var lp := preload("res://scripts/visual/city_creation_light_preview.gd")
 	if samples.size() > 1:
 		var preview_started := Time.get_ticks_usec()
 		var extras: Array = []
@@ -1040,18 +1056,11 @@ func preview_road(points: Array[Vector2], valid: bool = true, width: float = 1.2
 			preview_junctions.copy_cache_from(state._junctions)
 			extras = preview_junctions.preview_additions(state,points,width)
 		var profile_ms := float(Time.get_ticks_usec()-preview_started)/1000.0
-		# The continuous strip already follows the bridge height at 35 cm
-		# intervals. Only the small, dry extra bands require polygon triangles.
-		_road_ribbon(preview,samples,width+.30 if valid else width,color,0.012 if valid else .04)
-		var vertices: Array[Vector3] = []
-		for polygon: PackedVector2Array in extras:
-			var indices := Geometry2D.triangulate_polygon(polygon)
-			for index in indices:
-				var at := polygon[index]
-				vertices.append(Vector3(at.x,_preview_street_height(at)+0.04,at.y))
-		if not vertices.is_empty(): _triangles(preview,vertices,color)
+		lp.draw_road_ribbon(self, samples, width + 0.30 if valid else width, color, 0.012 if valid else 0.04, points, valid, extras)
 		preview.set_meta("junction_profile_ms",profile_ms)
 		preview.set_meta("junction_mesh_ms",float(Time.get_ticks_usec()-preview_started)/1000.0-profile_ms)
+	else:
+		lp.draw_road_ribbon(self, samples, width + 0.30 if valid else width, color, 0.012 if valid else 0.04, points, valid, [])
 	var bridge_parts := 0
 	if valid and bridge and samples.size() > 1:
 		bridge_parts = _preview_bridge_rails(samples,width,color)
@@ -1065,16 +1074,13 @@ func preview_road(points: Array[Vector2], valid: bool = true, width: float = 1.2
 		stepping_count = Stepping.preview(self,preview,runs,Color(0.46,0.68,0.66,0.72))
 	preview.set_meta("stepping_previews",stepping_count)
 	if valid:preload("res://scripts/visual/city_creation_shore_road_preview.gd").show(self,points,width,style)
-	for point: Vector2 in [points[0],points[-1]]:
-		var radius:=width*.5+(.15 if valid else 0.)
-		_cylinder(preview,radius,radius,0.012,Vector3(point.x,_preview_street_height(point)+0.013,point.y),road_draft_field.material if valid else _material(color),24)
 	var shown := {}
 	var arches := {}
 	if valid:
 		var stroke_bounds:=Rect2(points[0],Vector2.ZERO)
 		for at: Vector2 in points:stroke_bounds=stroke_bounds.expand(at)
 		stroke_bounds=stroke_bounds.grow(width*.5+1.7)
-		for house: Dictionary in state.houses:
+		for house: Dictionary in lp.local_houses(state, stroke_bounds):
 			var near_house:=false
 			for cell: Dictionary in house.cells:
 				if int(cell.level)!=0:continue
@@ -1111,36 +1117,7 @@ func preview_road(points: Array[Vector2], valid: bool = true, width: float = 1.2
 	return shown.size()
 
 func _preview_bridge_rails(samples: Array[Vector2], width: float, color: Color) -> int:
-	var root := Node3D.new()
-	root.name = "BridgePreviewRails"
-	preview.add_child(root)
-	var rail_material := StandardMaterial3D.new()
-	rail_material.albedo_color = color.lightened(0.10)
-	rail_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rail_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rail_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var segments := 0
-	for index in range(samples.size()-1):
-		var a := samples[index]
-		var b := samples[index+1]
-		var length := a.distance_to(b)
-		if length < 0.03: continue
-		var tangent := (b-a)/length
-		var side := Vector2(-tangent.y,tangent.x)
-		var center := (a+b)*0.5
-		var y := (_preview_street_height(a)+_preview_street_height(b))*0.5+0.16
-		var segment := Node3D.new()
-		segment.position = Vector3(center.x,y,center.y)
-		segment.rotation.y = atan2(tangent.x,tangent.y)
-		root.add_child(segment)
-		for side_sign in [-1.0,1.0]:
-			var offset := width*0.5+0.06
-			_box(segment,Vector3(0.055,0.28,length+0.06),Vector3(side_sign*offset,0.14,0),rail_material)
-			for post in range(3):
-				var z := -length*0.5+length*float(post)/2.0
-				_box(segment,Vector3(0.07,0.40,0.07),Vector3(side_sign*offset,0.20,z),rail_material)
-		segments += 1
-	return segments
+	return preload("res://scripts/visual/city_creation_light_preview.gd").draw_bridge_rails(self, samples, width, color)
 
 func preview_road_measure(points: Array[Vector2], locked_segments: int) -> void:
 	if preview == null or points.size() < 2: return
@@ -1205,8 +1182,10 @@ func set_preview(house_id: String, cell: Dictionary, valid: bool) -> void:
 	if house_id.is_empty() and cell.has("origin"): house = {"origin":cell["origin"],"base_y":cell.get("base_y",0.0)}
 	if house.is_empty(): return
 	var color := Color(0.63,0.89,0.72,0.40) if valid else Color(0.95,0.39,0.31,0.45)
-	_preview_cell(house,cell,color,valid)
-	preload("res://scripts/visual/city_creation_hinge_preview.gd").apply(self,preview,house,[cell])
+	_preview_cell(house,cell,color,valid,null,house_id.is_empty())
+	var pre_yaw: float = preload("res://scripts/visual/city_creation_door_preview.gd").preview_yaw(self,cell) if house_id.is_empty() and cell.has("origin") else INF
+	preload("res://scripts/visual/city_creation_hinge_preview.gd").apply(self,preview,house,[cell],pre_yaw)
+	if house_id.is_empty() and cell.has("origin"): preload("res://scripts/visual/city_creation_door_preview.gd").apply(self,preview,house,cell,valid,pre_yaw)
 
 func set_house_stroke_preview(origin: Vector2, cells: Array, valid: bool, base_y: float = 0.0,angle:float=0.,host_id:String="") -> void:
 	clear_preview()
@@ -1219,55 +1198,7 @@ func set_house_stroke_preview(origin: Vector2, cells: Array, valid: bool, base_y
 	preview.set_meta("stroke_roofs",roof_count);preload("res://scripts/visual/city_creation_hinge_preview.gd").apply(self,preview,_house_record(host_id) if not host_id.is_empty() else host,cells,angle)
 
 func _preview_stroke_roofs(origin: Vector2, cells: Array, base_y: float, color: Color) -> int:
-	# A cheap authored preview of the same gable profile used after release.
-	# Grouping only contiguous room cells keeps L/U strokes open instead of
-	# filling their empty corner with a misleading bounding-box roof.
-	var rooms: Dictionary = {}
-	for cell: Dictionary in cells:
-		if str(cell.get("kind","room")) != "room": continue
-		var level := int(cell.get("level",0))
-		var key := "%d:%d" % [level,int(cell.get("z",0))]
-		if not rooms.has(key): rooms[key]=[]
-		rooms[key].append(cell)
-	var roofs := 0
-	for key: String in rooms:
-		var row: Array = rooms[key]
-		row.sort_custom(func(a: Dictionary,b: Dictionary)->bool:return int(a.x)<int(b.x))
-		var start := 0
-		for index in range(row.size()+1):
-			var split := index==row.size() or (index>start and int(row[index].x)!=int(row[index-1].x)+1)
-			if not split: continue
-			var first: Dictionary=row[start]
-			var last: Dictionary=row[index-1]
-			var level := int(first.get("level",0))
-			var low := origin.x+int(first.x)*UNIT-UNIT*0.5-0.12
-			var high := origin.x+int(last.x)*UNIT+UNIT*0.5+0.12
-			var center := (low+high)*0.5
-			var half := maxf(0.35,(high-low)*0.5)
-			var eave := base_y+(level+1)*FLOOR+0.08
-			var ridge := eave+0.49+float(index-start-1)*0.13
-			var front := origin.y+int(first.z)*UNIT-UNIT*0.5-0.12
-			var back := origin.y+int(first.z)*UNIT+UNIT*0.5+0.12
-			var roof_material := StandardMaterial3D.new()
-			roof_material.albedo_color=color
-			roof_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-			roof_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-			roof_material.cull_mode=BaseMaterial3D.CULL_DISABLED
-			var ridge_front := Vector3(center,ridge,front)
-			var ridge_back := Vector3(center,ridge,back)
-			var low_front := Vector3(low,eave,front)
-			var high_front := Vector3(high,eave,front)
-			var low_back := Vector3(low,eave,back)
-			var high_back := Vector3(high,eave,back)
-			for roof_vertices: Array in [
-				[low_front,ridge_front,ridge_back,low_front,ridge_back,low_back],
-				[ridge_front,high_front,high_back,ridge_front,high_back,ridge_back]]:
-				var roof := _triangles(preview,roof_vertices,color)
-				roof.material_override=roof_material
-				roof.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			roofs+=1
-			start=index
-	return roofs
+	return preload("res://scripts/visual/city_creation_light_preview.gd").draw_stroke_roofs(self, origin, cells, base_y, color)
 
 func set_removal_preview(house_id: String, cells: Array, valid: bool) -> void:
 	clear_preview()
@@ -1325,25 +1256,8 @@ func _preview_removed_roof(house: Dictionary, cell: Dictionary, color: Color) ->
 		roof.material_override=material
 		roof.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func _preview_cell(house: Dictionary, cell: Dictionary, color: Color, valid: bool, parent:Node3D=null) -> MeshInstance3D:
-	if parent==null:parent=preview
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.no_depth_test = false
-	var level := int(cell.get("level",0))
-	var height := 0.16 if str(cell.get("kind","room")) == "terrace" else FLOOR
-	var pos := _cell_position(house,cell)+Vector3(0,level*FLOOR+height*0.5+0.04,0)
-	var volume := _box(parent,Vector3(UNIT+0.04,height+0.03,UNIT+0.04),pos,material)
-	volume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# A clear outline remains readable against both stone and foliage.
-	var edge := _material(Color("f3e7ae") if valid else Color("ef7862"))
-	for x in [-1,1]:
-		_box(parent,Vector3(0.025,0.035,UNIT+0.1),pos+Vector3(x*(UNIT*0.5+0.03),height*0.5,0),edge)
-	for z in [-1,1]:
-		_box(parent,Vector3(UNIT+0.1,0.035,0.025),pos+Vector3(0,height*0.5,z*(UNIT*0.5+0.03)),edge)
-	return volume
+func _preview_cell(house: Dictionary, cell: Dictionary, color: Color, valid: bool, parent:Node3D=null, show_roof_and_front:bool=false) -> MeshInstance3D:
+	return preload("res://scripts/visual/city_creation_build_blueprint.gd").cell(self, house, cell, color, valid, parent, show_roof_and_front)
 
 func _house_record(id: String) -> Dictionary:
 	for house: Dictionary in state.houses:
@@ -1372,22 +1286,17 @@ func _water_surface_material(_shallow: bool = false) -> ShaderMaterial:
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	node.mesh = mesh
+	node.mesh = HouseStyles.box_mesh(self,size)
 	node.material_override = material
 	node.position = at
 	parent.add_child(node)
 	return node
 
+const MeshPool = preload("res://scripts/visual/city_creation_mesh_pool.gd")
+
 func _cylinder(parent: Node3D, bottom: float, top: float, height: float, at: Vector3, material: Material, sides: int = 8) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.bottom_radius = bottom
-	mesh.top_radius = top
-	mesh.height = height
-	mesh.radial_segments = sides
-	node.mesh = mesh
+	node.mesh = MeshPool.cylinder_mesh(self,bottom,top,height,sides)
 	node.material_override = material
 	node.position = at
 	parent.add_child(node)
@@ -1395,12 +1304,7 @@ func _cylinder(parent: Node3D, bottom: float, top: float, height: float, at: Vec
 
 func _crown(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 1.0
-	mesh.height = 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	node.mesh = mesh
+	node.mesh = MeshPool.sphere_mesh(self)
 	node.material_override = _material(color)
 	node.position = at
 	node.scale = size
@@ -1408,25 +1312,7 @@ func _crown(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshIns
 	return node
 
 func _triangles(parent: Node3D, vertices: Array, color: Color) -> MeshInstance3D:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Geometry below is authored with outward cross products. Godot uses
-	# clockwise front faces; reverse the winding before deriving normals.
-	for index in range(0,vertices.size(),3):
-		surface.add_vertex(vertices[index])
-		surface.add_vertex(vertices[index+2])
-		surface.add_vertex(vertices[index+1])
-	surface.generate_normals()
-	# append_from cannot mix indexed primitives with unindexed triangle lists:
-	# later indices would omit the earlier road/roof faces. Index every source.
-	surface.index()
-	var node := MeshInstance3D.new()
-	node.mesh = surface.commit()
-	var mat := _material(color).duplicate() as StandardMaterial3D
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	node.material_override = mat
-	parent.add_child(node)
-	return node
+	return MeshPool.triangles(self,parent,vertices,color)
 
 func _roof_surface(parent:Node3D,vertices:Array,color:Color,coordinates:PackedVector2Array=PackedVector2Array())->MeshInstance3D:
 	return RoofSurface.build(self,parent,vertices,color,coordinates)
@@ -1448,9 +1334,7 @@ func _foundation_contact(parent: Node3D) -> void:
 		contact_material = ShaderMaterial.new()
 		contact_material.shader = ContactShader
 	var contact := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(UNIT+0.7,UNIT+0.7)
-	contact.mesh = plane
+	contact.mesh = MeshPool.foundation_plane(self,UNIT)
 	contact.material_override = contact_material
 	contact.position.y = 0.006
 	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1795,9 +1679,13 @@ func _house_cell_wall(job:HouseAssembly,frame:HouseAssembly.Cell,direction:Vecto
 	preload("res://scripts/visual/city_creation_street_rhythm.gd").decorate(self,job,frame,wall,direction,wall_width)
 	if wall_width>=UNIT-.01 and era!="modern_eco" and not Classical.Ancient.active(house,era): HouseStyles.build_details(self,wall,palette,door,style,int(house.get("seed",0))+x*17+z*31+level*7)
 	if active and not entrance.get("upper_stoop",false):
-		var home_gable:=principal and str(house.get("role","residential"))=="residential" and not house.has("signature") and str(house.get("architecture",""))=="" and not retreats.has(direction)
-		if home_gable:preload("res://scripts/visual/city_creation_street_rhythm.gd").entry_gable(self,wall,palette)
-		_door_porch(wall,home_gable or retreats.has(direction) or (principal and str(house.get("role","residential")) == "bakery"),Frontage.porch_plan(state,house,entrance))
+		var porch_plan := Frontage.porch_plan(state,house,entrance)
+		if preload("res://scripts/visual/city_creation_door_porch.gd").is_crowded_secondary(house,doors,entrance,principal):
+			preload("res://scripts/visual/city_creation_door_porch.gd").build_compact_threshold(self,wall,porch_plan)
+		else:
+			var home_gable:=principal and str(house.get("role","residential"))=="residential" and not house.has("signature") and str(house.get("architecture",""))=="" and not retreats.has(direction)
+			if home_gable:preload("res://scripts/visual/city_creation_street_rhythm.gd").entry_gable(self,wall,palette)
+			_door_porch(wall,home_gable or retreats.has(direction) or (principal and str(house.get("role","residential")) == "bakery"),porch_plan)
 	if principal and not job.role_prop_added:
 		if not state.Grillhouse.active_house(house):_role_frontage(wall,str(house.get("role","residential")))
 		job.role_prop_added = true
@@ -1860,6 +1748,57 @@ func _house_cell_roof(job:HouseAssembly,frame:HouseAssembly.Cell)->void:
 	if bakery:
 		root.set_meta("chimneys",[p+roof.position+Vector3(0.4,y+FLOOR+0.99,-0.45)])
 
+func _prime_house_fingerprints() -> void:
+	if _house_dependency_revision != state.revision:
+		_house_dependency_revision = state.revision
+		_house_dependency_global = preload("res://scripts/visual/city_creation_house_dependencies.gd").global_key(state)
+		_house_dependency_bounds = {}
+		for row: Dictionary in state.houses:
+			_house_dependency_bounds[str(row.id)] = preload("res://scripts/world/city_creation_house_frame.gd").house_bounds(row)
+	building_context.dependency_houses(state, _house_dependency_bounds, Rect2())
+	Clockwork._clockwork_index(state)
+	var hkey: Array = [state.get_instance_id(), state.revision]
+	if highland._key != hkey:
+		highland._key = hkey
+		highland._plans.clear()
+		highland._blockers.clear()
+		highland._prepare_blockers(self)
+
+func _eval_house_fingerprint_mt(house: Dictionary) -> Dictionary:
+	var id := str(house.id)
+	var influence: Rect2 = _house_dependency_bounds[id].grow(10.0)
+	var nearby: Array = building_context.dependency_houses(state, _house_dependency_bounds, influence)
+	var era: String = state.house_era(house)
+	var roads := preload("res://scripts/visual/city_creation_house_dependencies.gd").roads(self, house, era, influence)
+	var dependency: int = hash([house, nearby, _house_dependency_global, roads, era, building_context.signature(id), state._ground_terrain.region_signature(influence), preload("res://scripts/world/city_creation_porch_sites.gd").signature(state, house)])
+	var cached: Dictionary = house_geometry_cache.get(id, {})
+	var input_key: Array = [state.get_instance_id(), state.revision, hash(house)]
+	if cached.get("dependency") == dependency and craft.layouts.has(id) and quality_visual.geometry_signatures.has(id):
+		var gfp: int = int(cached.fingerprint)
+		return {"id": id, "hit": true, "key": input_key, "fp": hash([gfp, house.get("palette", 0), house.get("finish", ""), house.get("custom_colors", {})])}
+	var footings: Array = []
+	for cell: Dictionary in house.cells:
+		if int(cell.level) == 0: footings.append(Highland.footing(self, house, cell))
+	var arcades := ArcadePlan.for_house(state, house)
+	var frontages := _frontage_signature(house)
+	var qv_sig: int = hash([house, frontages, arcades])
+	var craft_fac: Dictionary = {"frontage": frontages, "arcades": arcades, "entries": house_entrances(id), "passages": house_passages(id)}
+	var craft_lay: Dictionary = craft._placements(self, house, 3, craft_fac)
+	var contact_sig := 0
+	if float(house.get("base_y", 0.0)) > 0.05:
+		_fp_mutex.lock()
+		contact_sig = int(highland.contact_plan(self, house, footings).signature)
+		_fp_mutex.unlock()
+	var has_terrace := false
+	for cell: Dictionary in house.cells:
+		if str(cell.get("kind", "room")) == "terrace": has_terrace = true; break
+	var is_amphi := str(house.get("signature", "")) == "floating_amphitheater"
+	var check_round: bool = era not in ["clockwork", "modern_eco"] and (str(house.get("style", "classic")) == "round_tower" or house.cells.size() >= 4)
+	var gfp: int = hash([house.get("signature", ""), state.AmphitheaterPlan.for_house(state, house) if is_amphi else {}, state.Signatures.wheel_plan(state, house) if house.get("signature", "") == "watermill" else {}, era, house.origin, house.cells, house.get("roof_pitch", {}), house.get("base_y", 0.0), footings, contact_sig, RoundTowerPlan.for_house(house, state.houses, state.roads) if check_round else {}, ConservatoryPlan.for_house(state, house) if house.cells.size() >= 2 or house.get("architecture", "") == "iron_conservatory" else {}, Clockwork.adjacency_signature(state, house), Modern.Plan.adjacency_signature(state, house), arcades, house.get("style", "classic"), house.get("architecture", ""), house.get("architecture_variant", {}), house.get("food_kind", ""), preload("res://scripts/world/city_creation_organic_form.gd").geometry_key(state, house), preload("res://scripts/world/city_creation_house_hinge.gd").key(house), house.get("seed", 0), house.get("role", "residential"), frontages, preload("res://scripts/world/city_creation_upper_stoop.gd").entries(state, house) if house.cells.size() >= 2 or float(house.get("base_y", 0.0)) > 0.05 else [], building_context.signature(id), preload("res://scripts/visual/city_creation_dormer_sites.gd").foreign_signature(state, house), TerraceCanopy.choose(state.houses, house) if has_terrace else {}, preload("res://scripts/visual/city_creation_neoclassical.gd").corner_signature(state, house)])
+	var alpine_decks := preload("res://scripts/world/city_creation_alpine_deck_plan.gd").signature(state, house)
+	if not alpine_decks.is_empty(): gfp = hash([gfp, alpine_decks])
+	return {"id": id, "hit": false, "key": input_key, "dep": dependency, "gfp": gfp, "fp": hash([gfp, house.get("palette", 0), house.get("finish", ""), house.get("custom_colors", {})]), "qv_sig": qv_sig, "craft_fac": craft_fac, "craft_lay": craft_lay}
+
 func _house_fingerprint(house: Dictionary) -> int:
 	return hash([_house_geometry_fingerprint(house),house.get("palette",0),house.get("finish",""),house.get("custom_colors",{})])
 
@@ -1867,19 +1806,19 @@ func _house_fingerprint(house: Dictionary) -> int:
 func _house_geometry_fingerprint(house: Dictionary) -> int:
 	if _house_dependency_revision!=state.revision:
 		_house_dependency_revision=state.revision
-		_house_dependency_global=hash([state.roads,state.waters,state.districts,state.era_unlocks,preload("res://scripts/world/city_creation_tradition_rules.gd").geometry_key(state)])
+		_house_dependency_global=preload("res://scripts/visual/city_creation_house_dependencies.gd").global_key(state)
 		_house_dependency_bounds={}
 		for row:Dictionary in state.houses:
 			_house_dependency_bounds[str(row.id)]=preload("res://scripts/world/city_creation_house_frame.gd").house_bounds(row)
-	var id:=str(house.id);var nearby:Array=[]
+	var id:=str(house.id)
 	var influence:Rect2=_house_dependency_bounds[id].grow(10.)
-	for row:Dictionary in state.houses:
-		if influence.intersects(_house_dependency_bounds[str(row.id)],true):nearby.append(row)
-	var dependency:int=hash([house,nearby,_house_dependency_global,state.house_era(house),building_context.signature(id),state._ground_terrain.region_signature(influence),preload("res://scripts/world/city_creation_porch_sites.gd").signature(state,house)])
+	var nearby:Array=building_context.dependency_houses(state,_house_dependency_bounds,influence)
+	var era:String=state.house_era(house)
+	var roads:=preload("res://scripts/visual/city_creation_house_dependencies.gd").roads(self,house,era,influence)
+	var dependency:int=hash([house,nearby,_house_dependency_global,roads,era,building_context.signature(id),state._ground_terrain.region_signature(influence),preload("res://scripts/world/city_creation_porch_sites.gd").signature(state,house)])
 	var cached:Dictionary=house_geometry_cache.get(id,{})
 	if cached.get("dependency") == dependency and craft.layouts.has(id) and quality_visual.geometry_signatures.has(id):
-		_frontage_signature(house)
-		house_passages(id)
+		_house_dependency_hits += 1
 		craft.layout_inputs[id]=[state.get_instance_id(),state.revision,hash(house)]
 		quality_visual.geometry_inputs[id]=[state.get_instance_id(),state.revision,hash(house)]
 		return int(cached.fingerprint)
@@ -1890,7 +1829,12 @@ func _house_geometry_fingerprint(house: Dictionary) -> int:
 	var frontages:=_frontage_signature(house)
 	quality_visual.prepare_geometry(self,house,frontages,arcades)
 	craft.prepare_layout(self,house,frontages,arcades)
-	var fingerprint:int=hash([house.get("signature",""),state.AmphitheaterPlan.for_house(state,house),state.Signatures.wheel_plan(state,house) if house.get("signature","")=="watermill" else {},state.house_era(house),house.origin,house.cells,house.get("roof_pitch",{}),house.get("base_y",0.0),footings,highland.contact_plan(self,house,footings).signature,RoundTowerPlan.for_house(house,state.houses,state.roads),ConservatoryPlan.for_house(state,house),Clockwork.adjacency_signature(state,house),Modern.Plan.adjacency_signature(state,house),arcades,house.get("style","classic"),house.get("architecture",""),house.get("architecture_variant",{}),house.get("food_kind",""),preload("res://scripts/world/city_creation_organic_form.gd").geometry_key(state,house),preload("res://scripts/world/city_creation_house_hinge.gd").key(house),house.get("seed",0),house.get("role","residential"),frontages,preload("res://scripts/world/city_creation_upper_stoop.gd").entries(state,house),building_context.signature(str(house.id)),preload("res://scripts/visual/city_creation_dormer_sites.gd").foreign_signature(state,house),TerraceCanopy.choose(state.houses,house),preload("res://scripts/visual/city_creation_neoclassical.gd").corner_signature(state,house)])
+	var has_terrace := false
+	for cell: Dictionary in house.cells:
+		if str(cell.get("kind", "room")) == "terrace": has_terrace = true; break
+	var is_amphi := str(house.get("signature", "")) == "floating_amphitheater"
+	var check_round: bool = era not in ["clockwork", "modern_eco"] and (str(house.get("style", "classic")) == "round_tower" or house.cells.size() >= 4)
+	var fingerprint:int=hash([house.get("signature",""),state.AmphitheaterPlan.for_house(state,house) if is_amphi else {},state.Signatures.wheel_plan(state,house) if house.get("signature","")=="watermill" else {},era,house.origin,house.cells,house.get("roof_pitch",{}),house.get("base_y",0.0),footings,highland.contact_plan(self,house,footings).signature,RoundTowerPlan.for_house(house,state.houses,state.roads) if check_round else {},ConservatoryPlan.for_house(state,house) if house.cells.size() >= 2 or house.get("architecture", "") == "iron_conservatory" else {},Clockwork.adjacency_signature(state,house),Modern.Plan.adjacency_signature(state,house),arcades,house.get("style","classic"),house.get("architecture",""),house.get("architecture_variant",{}),house.get("food_kind",""),preload("res://scripts/world/city_creation_organic_form.gd").geometry_key(state,house),preload("res://scripts/world/city_creation_house_hinge.gd").key(house),house.get("seed",0),house.get("role","residential"),frontages,preload("res://scripts/world/city_creation_upper_stoop.gd").entries(state,house) if house.cells.size() >= 2 or float(house.get("base_y", 0.0)) > 0.05 else [],building_context.signature(id),preload("res://scripts/visual/city_creation_dormer_sites.gd").foreign_signature(state,house),TerraceCanopy.choose(state.houses,house) if has_terrace else {},preload("res://scripts/visual/city_creation_neoclassical.gd").corner_signature(state,house)])
 	var alpine_decks:=preload("res://scripts/world/city_creation_alpine_deck_plan.gd").signature(state,house)
 	if not alpine_decks.is_empty():fingerprint=hash([fingerprint,alpine_decks])
 	house_geometry_cache[id]={"dependency":dependency,"fingerprint":fingerprint}
@@ -1971,6 +1915,8 @@ func _joined_roofs(parent: Node3D, house: Dictionary, palette: Array) -> void:
 			var material := ShaderMaterial.new()
 			material.shader=JoinedRoofShader
 			material.set_shader_parameter("roof_color",palette[1])
+			var glaze: Texture2D = preload("res://scripts/visual/city_creation_artisan_textures.gd").get_texture("terracotta")
+			if glaze != null: material.set_shader_parameter("use_roof_glaze", true); material.set_shader_parameter("roof_glaze_tex", glaze)
 			materials[key]=material
 		mesh.material_override=materials[key]
 	ridge_builder.finish(self,parent,ridge_caps,palette[1])
@@ -2137,54 +2083,41 @@ func _role_frontage(wall: Node3D, role: String) -> void:
 			_crown(wall,pot+Vector3(0,0.69,0),Vector3(0.25,0.29,0.24),Color("779375"))
 
 func _door_porch(wall: Node3D, covered_by_shop: bool, plan: Dictionary={}) -> void:
-	# Shared height-derived plan; the flat legacy porch retains three treads.
-	var stone := _material(Color("d7c8a5"))
-	var count := int(plan.get("count",3))
-	var bottom := float(plan.get("bottom",0.0))
-	var rise := 0.15-bottom
-	for step in range(count):
-		var top := 0.15-float(step)*rise/float(count)
-		var height := top-bottom
-		_box(wall,Vector3(0.94+float(step)*0.09,height,0.29),Vector3(0,bottom+height*0.5,0.18+float(step)*0.23),stone)
-	wall.set_meta("porch_steps",count)
-	wall.set_meta("porch_plan",plan)
-	if not covered_by_shop:
-		var timber := _material(Color("8e7052"))
-		_quad(wall,Vector3(-0.60,1.59,0.05),Vector3(0.60,1.59,0.05),Vector3(0.60,1.43,0.76),Vector3(-0.60,1.43,0.76),Color("ad8660"))
-		_box(wall,Vector3(1.24,0.09,0.07),Vector3(0,1.42,0.74),timber)
-		for x in [-0.50,0.50]: _box(wall,Vector3(0.045,0.19,0.38),Vector3(x,1.40,0.24),timber)
-	var lamp:Material = preload("res://scripts/visual/city_creation_phase_lamp.gd").material(self,Color("e8c47b"),Color("e8b565"),.35)
-	_box(wall,Vector3(0.13,0.19,0.13),Vector3(0.56,1.01,0.20),lamp)
-	var frame := _material(Color("657267"))
-	_box(wall,Vector3(0.16,0.035,0.16),Vector3(0.56,0.90,0.20),frame)
-	_box(wall,Vector3(0.16,0.045,0.16),Vector3(0.56,1.13,0.20),frame)
-	wall.set_meta("door_lamp",true)
+	preload("res://scripts/visual/city_creation_door_porch.gd").build_full_porch(self,wall,covered_by_shop,plan)
 
 func _facade(wall: Node3D, palette: Array, door: bool, seed_value: int, active: bool = false, width_value: float = UNIT) -> void:
 	var dark := _material(Color("425b59"))
 	var wood := _material(palette[2])
 	var trim := _material(Color("f6ead0"))
+	var batches := {}
 	if door:
-		_box(wall,Vector3(0.61,1.13,0.10),Vector3(0,0.675,0.105),trim)
-		_box(wall,Vector3(0.46,1.02,0.075),Vector3(0,0.63,0.167),wood)
-		_box(wall,Vector3(0.34,0.13,0.04),Vector3(0,1.24,0.20),dark)
-		for x in [-0.11,0.0,0.11]: _box(wall,Vector3(0.018,0.8,0.018),Vector3(x,0.62,0.21),_material(Color("7d8870")))
+		_append_road_box(batches,Vector3(0.61,1.13,0.10),Vector3(0,0.675,0.105),trim)
+		_append_road_box(batches,Vector3(0.46,1.02,0.075),Vector3(0,0.63,0.167),wood)
+		_append_road_box(batches,Vector3(0.34,0.13,0.04),Vector3(0,1.24,0.20),dark)
+		var bar_mat := _material(Color("7d8870"))
+		for x in [-0.11,0.0,0.11]: _append_road_box(batches,Vector3(0.018,0.8,0.018),Vector3(x,0.62,0.21),bar_mat)
+		MeshPool.install_box_batches(wall,batches)
 		_cylinder(wall,0.025,0.025,0.035,Vector3(0.16,0.61,0.22),_material(Color("d6bb74")))
 		if not active:
 			Classical.TimberEntries.threshold(self,wall)
 	else:
+		var slat_mat := _material(palette[2].lightened(0.13))
+		var sill_mat := _material(Color("d5c5a4"))
+		var box_mat := _material(Color("ae7256")) if posmod(seed_value,3) == 0 else null
+		var leaf_mat := _material(Color("78936a")) if posmod(seed_value,3) == 0 else null
 		for x in ([0.0] if width_value<UNIT-.01 else [-0.46,0.46]):
-			_box(wall,Vector3(0.47,0.70,0.075),Vector3(x,1.00,0.092),trim)
-			_box(wall,Vector3(0.35,0.56,0.04),Vector3(x,1.00,0.14),dark)
-			_box(wall,Vector3(0.028,0.57,0.026),Vector3(x,1.00,0.17),trim)
-			_box(wall,Vector3(0.36,0.024,0.026),Vector3(x,1.00,0.17),trim)
+			_append_road_box(batches,Vector3(0.47,0.70,0.075),Vector3(x,1.00,0.092),trim)
+			_append_road_box(batches,Vector3(0.35,0.56,0.04),Vector3(x,1.00,0.14),dark)
+			_append_road_box(batches,Vector3(0.028,0.57,0.026),Vector3(x,1.00,0.17),trim)
+			_append_road_box(batches,Vector3(0.36,0.024,0.026),Vector3(x,1.00,0.17),trim)
 			for side in [-1,1]:
-				_box(wall,Vector3(0.14,0.58,0.04),Vector3(x+side*0.25,1.0,0.145),wood)
-				for slat in range(5): _box(wall,Vector3(0.13,0.018,0.013),Vector3(x+side*0.25,0.79+slat*0.105,0.174),_material(palette[2].lightened(0.13)))
-			_box(wall,Vector3(0.53,0.08,0.21),Vector3(x,0.64,0.18),_material(Color("d5c5a4")))
-			if posmod(seed_value,3) == 0:
-				_box(wall,Vector3(0.43,0.13,0.13),Vector3(x,0.65,0.25),_material(Color("ae7256")))
-				_cylinder(wall,0.20,0.16,0.12,Vector3(x,0.75,0.25),_material(Color("78936a")))
+				_append_road_box(batches,Vector3(0.14,0.58,0.04),Vector3(x+side*0.25,1.0,0.145),wood)
+				for slat in range(5): _append_road_box(batches,Vector3(0.13,0.018,0.013),Vector3(x+side*0.25,0.79+slat*0.105,0.174),slat_mat)
+			_append_road_box(batches,Vector3(0.53,0.08,0.21),Vector3(x,0.64,0.18),sill_mat)
+			if box_mat != null:
+				_append_road_box(batches,Vector3(0.43,0.13,0.13),Vector3(x,0.65,0.25),box_mat)
+				_cylinder(wall,0.20,0.16,0.12,Vector3(x,0.75,0.25),leaf_mat)
+		MeshPool.install_box_batches(wall,batches)
 
 func _roof(node: Node3D, y: float, roof_color: Color, seed_value: int, span: int = 1, front_open: bool = true, back_open: bool = true, force_chimney: bool = false,owner_house:Dictionary={}) -> void:
 	var half := UNIT*span*0.5+0.12
@@ -2251,22 +2184,7 @@ func _water_records() -> Array:
 	return records if records is Array else []
 
 func _road_water_signature(road: Dictionary) -> Array:
-	# Sample exactly the same vertices and midpoints used by _road. Water edits
-	# only invalidate a street when its visible height/material actually changes.
-	var id := str(road.get("id", ""))
-	var input := hash([road.points, road.get("width", 1.1), water_fingerprint,state.road_profile(road).signature])
-	var cached: Dictionary = road_water_signatures.get(id, {})
-	if cached.get("input", -1) == input: return cached.signature
-	var signature: Array = []
-	var samples: Array[Vector2] = _road_geometry(road).samples
-	for index in range(samples.size()-1):
-		var p := samples[index]
-		var q := samples[index+1]
-		signature.append([_street_height(p),_street_height(q),_water_clearance((p+q)*0.5) < -0.02])
-	for endpoint: Vector2 in [samples[0],samples[-1]]: signature.append(_water_clearance(endpoint) > -0.02)
-
-	road_water_signatures[id] = {"input":input, "signature":signature}
-	return signature
+	return MeshPool.road_water_signature(self,road)
 
 func _stroke_contours(points: Array[Vector2], radius: float) -> Array:
 	if points.is_empty() or radius <= 0.0: return []
@@ -2352,141 +2270,10 @@ func _water_polygon_mesh(parent: Node3D, groups: Array, height: float, color: Co
 	return node
 
 func _append_water_triangle(vertices: Array[Vector3], a: Vector2, b: Vector2, c: Vector2, height: float) -> void:
-	if absf((b - a).cross(c - a)) < 0.0000001: return
-	if (b - a).cross(c - a) > 0.0:
-		vertices.append_array([Vector3(a.x, height, a.y), Vector3(c.x, height, c.y), Vector3(b.x, height, b.y)])
-	else:
-		vertices.append_array([Vector3(a.x, height, a.y), Vector3(b.x, height, b.y), Vector3(c.x, height, c.y)])
+	preload("res://scripts/visual/city_creation_scanline_union.gd").append_triangle(vertices,a,b,c,height)
 
 func _water_scanline_union(groups: Array, height: float, subtract: Array = [], clip_to: Array = []) -> Array[Vector3]:
-	# Exact trapezoids between contour vertices, not a terrain grid. Each contour
-	# group uses even/odd fill; union its intervals with all other stroke groups.
-	# Holes, self-returning channels and water inside an island remain truthful.
-	var edges_by_group: Array = []
-	var intersection_bins:Array=[]
-	var starts_by_group: Array = []
-	var active_by_group: Array = []
-	var cursors: Array[int] = []
-	var levels: Array[float] = []
-	# Neighbour cuts can extend across the whole city, but no output exists
-	# outside the source's vertical extent or its final clipping mask. Retain
-	# exact event heights and ordering within that intersection.
-	var low:=INF;var high:=-INF
-	for group:Array in groups:
-		for contour:PackedVector2Array in group:
-			for point:Vector2 in contour:low=minf(low,point.y);high=maxf(high,point.y)
-	if not clip_to.is_empty():
-		var clip_low:=INF;var clip_high:=-INF
-		for contour:PackedVector2Array in clip_to:
-			for point:Vector2 in contour:clip_low=minf(clip_low,point.y);clip_high=maxf(clip_high,point.y)
-		low=maxf(low,clip_low);high=minf(high,clip_high)
-	var inputs:Array=groups+subtract
-	if not clip_to.is_empty():inputs.append(clip_to)
-	for group: Array in inputs:
-		var edges: Array = []
-		for contour: PackedVector2Array in group:
-			for index in range(contour.size()):
-				var a := contour[index]
-				var b := contour[(index + 1) % contour.size()]
-				levels.append(a.y)
-				if absf(a.y - b.y) > 0.000001: edges.append([a,b,minf(a.y,b.y),maxf(a.y,b.y),edges.size()])
-		edges_by_group.append(edges)
-		intersection_bins.append(path_edge._bins(edges,.00001))
-		var starts: Array = edges.duplicate()
-		starts.sort_custom(func(a: Array,b: Array) -> bool: return float(a[2])<float(b[2]))
-		starts_by_group.append(starts)
-		active_by_group.append([])
-		cursors.append(0)
-	# Crossing edges from different groups are additional events. Splitting at
-	# those heights makes the interval ordering exact across overlapping groups.
-	for left in range(edges_by_group.size()):
-		for right in range(left + 1, edges_by_group.size()):
-			for a: Array in edges_by_group[left]:
-				var candidates:Dictionary={}
-				var bounds:=Rect2(a[0],Vector2.ZERO).expand(a[1]).grow(.00001)
-				for y in range(floori(bounds.position.y),floori(bounds.end.y)+1):
-					for x in range(floori(bounds.position.x),floori(bounds.end.x)+1):
-						for edge:Array in intersection_bins[right].get(Vector2i(x,y),[]):candidates[edge[4]]=edge
-				for b: Array in candidates.values():
-					if float(b[2])>float(a[3]): continue
-					if float(b[3])<float(a[2]): continue
-					if maxf(a[0].x, a[1].x) < minf(b[0].x, b[1].x) or maxf(b[0].x, b[1].x) < minf(a[0].x, a[1].x): continue
-					var crossing: Variant = Geometry2D.segment_intersects_segment(a[0], a[1], b[0], b[1])
-					if crossing is Vector2: levels.append(crossing.y)
-	levels.sort()
-	var unique: Array[float] = []
-	for level: float in levels:
-		if unique.is_empty() or level - unique[-1] > 0.000001: unique.append(level)
-	var vertices: Array[Vector3] = []
-	for index in range(unique.size() - 1):
-		var y0 := unique[index]
-		var y1 := unique[index + 1]
-		if y1<low or y0>high:continue
-		var middle := (y0 + y1) * 0.5
-		var intervals: Array = []
-		var excluded: Array = []
-		var clipping: Array = []
-		for group_index in range(edges_by_group.size()):
-			# Enter/leave edges once as the scanline advances. Original serial
-			# order is retained for coincident crossings, so emitted trapezoids
-			# remain identical to the exhaustive even/odd implementation.
-			var starts: Array = starts_by_group[group_index]
-			var edges: Array = active_by_group[group_index]
-			var changed := false
-			while cursors[group_index]<starts.size() and float(starts[cursors[group_index]][2])<middle:
-				edges.append(starts[cursors[group_index]])
-				cursors[group_index]+=1
-				changed=true
-			for edge_index in range(edges.size()-1,-1,-1):
-				if float(edges[edge_index][3])<=middle:
-					edges.remove_at(edge_index)
-					changed=true
-			if changed: edges.sort_custom(func(a: Array,b: Array) -> bool: return int(a[4])<int(b[4]))
-			var crossings: Array = []
-			for edge: Array in edges:
-				crossings.append([_water_edge_x(edge, middle), _water_edge_x(edge, y0), _water_edge_x(edge, y1)])
-			crossings.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-			for pair in range(0, crossings.size() - 1, 2):
-				if group_index < groups.size(): intervals.append([crossings[pair], crossings[pair + 1]])
-				elif not clip_to.is_empty() and group_index==inputs.size()-1:clipping.append([crossings[pair],crossings[pair+1]])
-				else: excluded.append([crossings[pair], crossings[pair + 1]])
-		intervals.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0][0]) < float(b[0][0]))
-		var joined: Array = []
-		for interval: Array in intervals:
-			if joined.is_empty() or float(interval[0][0]) > float(joined[-1][1][0]) + 0.000001:
-				joined.append(interval)
-			elif float(interval[1][0]) > float(joined[-1][1][0]):
-				joined[-1][1] = interval[1]
-		for cut: Array in excluded:
-			var remaining: Array = []
-			for interval: Array in joined:
-				if float(cut[1][0]) <= float(interval[0][0]) or float(cut[0][0]) >= float(interval[1][0]):
-					remaining.append(interval)
-					continue
-				if float(cut[0][0]) > float(interval[0][0]): remaining.append([interval[0],cut[0]])
-				if float(cut[1][0]) < float(interval[1][0]): remaining.append([cut[1],interval[1]])
-			joined = remaining
-		if not clip_to.is_empty():
-			var clipped:Array=[]
-			for interval:Array in joined:
-				for mask:Array in clipping:
-					var left:Array=interval[0] if float(interval[0][0])>float(mask[0][0]) else mask[0]
-					var right:Array=interval[1] if float(interval[1][0])<float(mask[1][0]) else mask[1]
-					if float(left[0])<float(right[0]):clipped.append([left,right])
-			joined=clipped
-		for interval: Array in joined:
-			var a := Vector2(float(interval[0][1]), y0)
-			var b := Vector2(float(interval[1][1]), y0)
-			var c := Vector2(float(interval[1][2]), y1)
-			var d := Vector2(float(interval[0][2]), y1)
-			_append_water_triangle(vertices, a, b, c, height)
-			_append_water_triangle(vertices, a, c, d, height)
-	return vertices
-
-func _water_edge_x(edge: Array, height: float) -> float:
-	var a: Vector2 = edge[0]
-	var b: Vector2 = edge[1]
-	return lerpf(a.x, b.x, (height - a.y) / (b.y - a.y))
+	return preload("res://scripts/visual/city_creation_scanline_union.gd").union(groups,height,subtract,clip_to)
 
 func _rebuild_water() -> void:
 	surface_height_field.publish(self)
@@ -2558,7 +2345,7 @@ func _build_landscape(defer_rebuild:bool=false) -> void:
 	terrain_surface = TerrainSurface.new()
 	add_child(terrain_surface)
 	terrain_surface.setup(state,ground_material,defer_rebuild)
-	valley=Valley.new();add_child(valley);valley.build()
+	valley=Valley.new();add_child(valley);valley.build(str(state.biome_seed.get("id","")) if state!=null and state.biome_seed is Dictionary else "")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 261014
 	for i in range(75):
@@ -2587,14 +2374,14 @@ func _build_landscape(defer_rebuild:bool=false) -> void:
 	if not defer_rebuild:_rebuild_background_trees()
 
 func _rebuild_background_trees() -> void:
+	var terrain: RefCounted = state._ground_terrain
 	var heights := []
-	for tree: Dictionary in background_trees: heights.append(state.ground_height(tree.at))
+	for tree: Dictionary in background_trees: heights.append(terrain.height_at(tree.at))
 	var signature := hash(heights)
 	if signature==background_height_signature: return
 	background_height_signature = signature
 	_clear(landscape)
-	for tree: Dictionary in background_trees: _tree(tree.at,tree.scale,tree.cypress)
-	_merge_meshes(landscape)
+	MeshPool.build_background_trees(self,landscape,background_trees,foliage)
 
 func _near_house(p: Vector2, radius: float) -> bool:
 	for house: Dictionary in state.houses:
@@ -2602,19 +2389,6 @@ func _near_house(p: Vector2, radius: float) -> bool:
 			var at := _cell_position(house,cell)
 			if p.distance_to(Vector2(at.x,at.z)) < radius: return true
 	return false
-
-func _tree(p: Vector2, scale_value: float, cypress: bool) -> void:
-	var kind := "cypress" if cypress else "olive"
-	var seed_value := hash(p)
-	var variant := posmod(seed_value,3)
-	for part: String in foliage.parts(kind,variant):
-		var instance := MeshInstance3D.new()
-		instance.mesh = foliage.parts(kind,variant)[part]
-		instance.material_override = foliage.material(part)
-		instance.position = Vector3(p.x,state.ground_height(p)-Terrain.BASE_HEIGHT,p.y)
-		instance.scale = Vector3.ONE*scale_value
-		instance.rotation.y = float(posmod(seed_value,6283))/1000.0
-		landscape.add_child(instance)
 
 func _road_samples(points: Array) -> Array[Vector2]:
 	var samples: Array[Vector2] = []
@@ -2671,6 +2445,8 @@ func _shared_road_material() -> ShaderMaterial:
 	if road_material == null:
 		road_material = ShaderMaterial.new()
 		road_material.shader = RoadShader
+		var cobble: Texture2D = preload("res://scripts/visual/city_creation_artisan_textures.gd").get_texture("cobble")
+		if cobble != null: road_material.set_shader_parameter("use_cobble_tex", true); road_material.set_shader_parameter("cobble_tex", cobble)
 	return road_material
 
 func _road_join_signature(road: Dictionary) -> Array:
@@ -2722,11 +2498,11 @@ func _road_layout_key() -> int:
 	var junctions: RefCounted = road_junctions()
 	var rows: Array = []
 	for road: Dictionary in state.roads:
-		rows.append([road.id,road.points,road.width,road.get("roundabouts",[]),junctions.signature(str(road.id))])
+		rows.append([road.id,road.points,road.width,road.get("style","path"),road.get("roundabouts",[]),junctions.signature(str(road.id))])
 	return hash(rows)
 
 func _road_fingerprint(road: Dictionary) -> int:
-	return preload("res://scripts/visual/city_creation_road_prepared_inputs.gd").fingerprint(self,road)
+	return BudgetRebuild.road_fingerprint(self,road)
 
 func _road_contours(samples: Array[Vector2], width: float, extras: Array) -> Array:
 	var core := _stroke_contours(samples,width*0.5)
@@ -2761,6 +2537,8 @@ func _prepare_road_layout() -> void:
 			road_geometry_cache.erase(id)
 			road_outlines.erase(id)
 			road_outline_fingerprints.erase(id)
+	road_paving_seams = road_paving_seams.get_script().new()
+	road_paving_seams.prepare(state.roads,road_outlines)
 
 func _road_surface_vertices(contours: Array, cuts: Array) -> Array[Vector3]:
 	if contours.size() != 1: return _water_scanline_union([contours],0,cuts)
@@ -2815,8 +2593,17 @@ func _prepare_road_data(road: Dictionary,shore_preview:bool=false) -> Dictionary
 	for other: Dictionary in state.roads:
 		if int(str(other.id).substr(1)) < int(str(road.id).substr(1)) and _roads_touch(road,other): cuts.append(road_outlines[other.id])
 	var profile: Dictionary = state.road_profile(road)
+	var bridge_holder := {"data": {}, "ms": 0.0}
+	var bridge_task := -1
+	if not shore_preview and not profile.get("bridge_runs", []).is_empty():
+		bridge_task = WorkerThreadPool.add_task(func() -> void:
+			var bt := Time.get_ticks_usec()
+			bridge_holder["data"] = Bridges.prepare(profile, state)
+			bridge_holder["ms"] = float(Time.get_ticks_usec() - bt) / 1000.0
+		, true, "BridgeGeomPrep")
 	var stepping_runs: Array=profile.get("stepping_runs",[])
 	var stepping_cuts: Array=profile.stepping_cuts
+	var is_promenade := str(road.get("style","path")) in ["promenade","avenue","tram"]
 	cuts.append_array(stepping_cuts)
 	var stairs := RoadStairs.prepare(self,road,profile,cuts)
 	# Adjacent tread masks form one floor cut; keep the individual tread
@@ -2827,37 +2614,38 @@ func _prepare_road_data(road: Dictionary,shore_preview:bool=false) -> Dictionary
 	curbs.append_array(stairs.rails)
 	var vertices: Array[Vector3] = _road_surface_vertices(road_outlines[road.id],cuts)
 	# Height-aware streets require intermediate vertices even on dry land.
-	if bool(road.get("bridge",false)) or bool(profile.get("elevated",false)): vertices = _subdivide_road(vertices)
+	if bool(road.get("bridge",false)): vertices = preload("res://scripts/visual/city_creation_path_edge_cells.gd").tessellate(vertices, preload("res://scripts/visual/city_creation_path_edge_cells.gd").active_regions(profile, width), true)
+	elif bool(profile.get("elevated",false)): vertices = _subdivide_road(vertices)
 	var bridge_spans: Array[Vector2] = Bridges.paving_spans(profile)
 	var stone_spans: Array[Vector2] = Bridges.paving_spans(profile,true)
-	var elevation:=preload("res://scripts/visual/city_creation_road_surface_heights.gd").prepare(self,samples,vertices,width,bridge_spans,stone_spans)
-	var paving:Dictionary=elevation.paving
-	var paving_uv:Dictionary=elevation.paving_uv
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index in range(0,vertices.size(),3):
-		for vertex_index: int in [index,index+2,index+1]:
-			var vertex := vertices[vertex_index]
-			# Red blends the wet deck, green selects architectural stone. Timber
-			# follows arc/across UVs; stone keeps world phase through bridgeheads.
-			var at:=Vector2(vertex.x,vertex.z)
-			var weight:Vector2=paving[at]
-			surface.set_color(Color(weight.x,weight.y,material_code,1))
-			surface.set_uv(paving_uv[at])
-			surface.add_vertex(vertex)
-	surface.generate_normals()
-	surface.index()
-	var arrays := surface.commit_to_arrays() if not vertices.is_empty() else []
+	var road_native := preload("res://scripts/visual/city_creation_road_native_adapter.gd")
+	var arrays: Array = []
+	if road_native.available() and not vertices.is_empty():
+		arrays = road_native.bake_road_surface(self, samples, vertices, width, bridge_spans, stone_spans, material_code)
+	elif not vertices.is_empty():
+		var elevation:=preload("res://scripts/visual/city_creation_road_surface_heights.gd").prepare(self,samples,vertices,width,bridge_spans,stone_spans)
+		var paving:Dictionary=elevation.paving
+		var paving_uv:Dictionary=elevation.paving_uv
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for index in range(0,vertices.size(),3):
+			for vertex_index: int in [index,index+2,index+1]:
+				var vertex := vertices[vertex_index]
+				var at:=Vector2(vertex.x,vertex.z)
+				var weight:Vector2=paving[at]
+				surface.set_color(Color(weight.x,weight.y,material_code,1))
+				surface.set_uv(paving_uv[at])
+				surface.add_vertex(vertex)
+		surface.generate_normals()
+		surface.index()
+		arrays = surface.commit_to_arrays()
 	if shore_preview:
 		return preload("res://scripts/visual/city_creation_shore_preview_worker.gd").bed(self,road,arrays)
 	var curb_started := Time.get_ticks_usec()
 	for index in range(samples.size()-1):
 		var p := samples[index]
 		var q := samples[index+1]
-		var y0 := _street_height(p)
-		var y1 := _street_height(q)
-		var y := (y0+y1)*0.5
-		var over_water := _water_clearance((p+q)*0.5) < -0.02
+		if _water_clearance((p+q)*0.5) >= -0.02: continue
 		var on_stones:=false
 		for run: Dictionary in stepping_runs:
 			if Rect2(run.bounds).grow(.20).has_point((p+q)*.5): on_stones=true;break
@@ -2870,41 +2658,61 @@ func _prepare_road_data(road: Dictionary,shore_preview:bool=false) -> Dictionary
 				if gap<nearest: nearest=gap;arc=float(sample.distance)
 			if arc>=float(run.start)-.2 and arc<=float(run.end)+.2: on_arch=true;break
 		if on_stones or on_arch: continue
+		var y0 := _street_height(p)
+		var y1 := _street_height(q)
+		var y := (y0+y1)*0.5
 		for side in [-1,1]:
 			var a: Vector2 = p+offsets[index]*side
 			var b: Vector2 = q+offsets[index+1]*side
 			var center := (a+b)*0.5
 			if _inside_other_road(center,str(road.id)): continue
-			if not over_water: continue
 			_append_road_descriptor(curbs,Vector3(0.065,0.065,a.distance_to(b)+0.003),Vector3(center.x,y+0.48,center.y),Color("d5ccb0"),Vector3(-atan2(y1-y0,a.distance_to(b)),atan2(b.x-a.x,b.y-a.y),0))
-			if over_water and index%3 == 0: _append_road_descriptor(curbs,Vector3(0.08,0.52,0.08),Vector3(center.x,y+0.25,center.y),Color("c8ba99"))
-		if over_water:
-			# The old top at mean road height +15mm covered/intersected paving.
-			# Support both ramp ends below the authoritative walking surface.
-			_append_road_descriptor(curbs,Vector3(width+0.06,0.08,p.distance_to(q)*0.96),Vector3((p.x+q.x)*0.5,minf(y0,y1)-0.052,(p.y+q.y)*0.5),Color("b5a17e"),Vector3(0,atan2(q.x-p.x,q.y-p.y),0))
-	rebuild_stats["road_curbs_ms"] = float(rebuild_stats.get("road_curbs_ms",0.0))+float(Time.get_ticks_usec()-curb_started)/1000.0
-	var edge_started := Time.get_ticks_usec()
-	var is_promenade := str(road.get("style","path")) in ["promenade","avenue","tram"]
-	var edge := {"arrays":[],"stats":{"triangles":0,"vertices":0}} if is_promenade else path_edge.prepare(self,road,stepping_cuts)
-	rebuild_stats["road_edges_ms"] = float(rebuild_stats.get("road_edges_ms",0.0))+float(Time.get_ticks_usec()-edge_started)/1000.0
-	rebuild_stats["road_mesh_ms"] = float(rebuild_stats.get("road_mesh_ms",0.0))+float(Time.get_ticks_usec()-started)/1000.0
+			if index%3 == 0: _append_road_descriptor(curbs,Vector3(0.08,0.52,0.08),Vector3(center.x,y+0.25,center.y),Color("c8ba99"))
+		# Support both ramp ends below the authoritative walking surface.
+		_append_road_descriptor(curbs,Vector3(width+0.06,0.08,p.distance_to(q)*0.96),Vector3((p.x+q.x)*0.5,minf(y0,y1)-0.052,(p.y+q.y)*0.5),Color("b5a17e"),Vector3(0,atan2(q.x-p.x,q.y-p.y),0))
+	_add_stat("road_curbs_ms", float(Time.get_ticks_usec()-curb_started)/1000.0)
 	var adjunct_started:=Time.get_ticks_usec()
+	var paving_usec := adjunct_started-started
 	var earthworks:Dictionary=RoadEarthworks.prepare(self,road,profile)
-	earthworks.shore_bed=preload("res://scripts/visual/city_creation_shore_road_bed.gd").prepare(self,road,arrays)
-	earthworks.shore_bed_mesh=preload("res://scripts/visual/city_creation_road_triangle_data.gd").prepare(earthworks.shore_bed.faces)
-	rebuild_stats["road_earthworks_ms"]=float(rebuild_stats.get("road_earthworks_ms",0.))+float(Time.get_ticks_usec()-adjunct_started)/1000.;adjunct_started=Time.get_ticks_usec()
+	var native_bed: Dictionary = road_native.prepare_shore_bed(self, road, arrays) if road_native.available() else {}
+	if not native_bed.is_empty():
+		earthworks.shore_bed = native_bed.bed
+		earthworks.shore_bed_mesh = native_bed.mesh
+	else:
+		earthworks.shore_bed=preload("res://scripts/visual/city_creation_shore_road_bed.gd").prepare(self,road,arrays)
+		earthworks.shore_bed_mesh=preload("res://scripts/visual/city_creation_road_triangle_data.gd").prepare(earthworks.shore_bed.faces)
+	_add_stat("road_earthworks_ms", float(Time.get_ticks_usec()-adjunct_started)/1000.);adjunct_started=Time.get_ticks_usec()
 	var roundabouts:Array=RoundaboutVisual.prepare(self,road)
-	rebuild_stats["road_roundabouts_ms"]=float(rebuild_stats.get("road_roundabouts_ms",0.))+float(Time.get_ticks_usec()-adjunct_started)/1000.;adjunct_started=Time.get_ticks_usec()
+	_add_stat("road_roundabouts_ms", float(Time.get_ticks_usec()-adjunct_started)/1000.);adjunct_started=Time.get_ticks_usec()
 	var decoration:Dictionary=preload("res://scripts/visual/city_creation_road_prepared_inputs.gd").take(self,road)
 	var promenade_data:Array=decoration.walk
 	var era_data:Dictionary=decoration.era
-	rebuild_stats["road_decoration_ms"]=float(rebuild_stats.get("road_decoration_ms",0.))+float(Time.get_ticks_usec()-adjunct_started)/1000.;adjunct_started=Time.get_ticks_usec()
-	var bridges:Dictionary=Bridges.prepare(profile)
-	rebuild_stats["road_bridges_ms"]=float(rebuild_stats.get("road_bridges_ms",0.))+float(Time.get_ticks_usec()-adjunct_started)/1000.;adjunct_started=Time.get_ticks_usec()
+	_add_stat("road_decoration_ms", float(Time.get_ticks_usec()-adjunct_started)/1000.);adjunct_started=Time.get_ticks_usec()
+	var bridges: Dictionary
+	if bridge_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(bridge_task)
+		bridges = bridge_holder["data"]
+		_add_stat("road_bridges_ms", float(bridge_holder["ms"]))
+		adjunct_started = Time.get_ticks_usec()
+	else:
+		bridges = Bridges.prepare(profile, state)
+		_add_stat("road_bridges_ms", float(Time.get_ticks_usec()-adjunct_started)/1000.);adjunct_started=Time.get_ticks_usec()
 	var tram:Dictionary=tram_tracks.prepare(self,road)
-	rebuild_stats["road_tram_ms"]=float(rebuild_stats.get("road_tram_ms",0.))+float(Time.get_ticks_usec()-adjunct_started)/1000.
+	_add_stat("road_tram_ms", float(Time.get_ticks_usec()-adjunct_started)/1000.)
+	var edge_started := Time.get_ticks_usec()
+	var edge := {"arrays":[],"stats":{"triangles":0,"vertices":0}} if is_promenade else path_edge.prepare(self,road,stepping_cuts)
+	var edge_usec := Time.get_ticks_usec()-edge_started
+	_add_stat("road_edges_ms", edge_usec/1000.0)
+	_add_stat("road_mesh_ms", (paving_usec+edge_usec)/1000.0)
 	return {"arrays":arrays,"curbs":curbs,"edge":edge,"stairs":stairs,"earthworks":earthworks,"roundabouts":roundabouts,"promenade":promenade_data,"era_streets":era_data,"stepping_runs":stepping_runs,"bridges":bridges,"tram":tram}
 
+
+var _stats_mutex := Mutex.new()
+
+func _add_stat(key: String, delta: float) -> void:
+	_stats_mutex.lock()
+	rebuild_stats[key] = float(rebuild_stats.get(key, 0.0)) + delta
+	_stats_mutex.unlock()
 
 func _append_road_descriptor(records: Array, size: Vector3, at: Vector3, color: Color, rotation := Vector3.ZERO) -> void:
 	records.append([size,at,color,rotation])

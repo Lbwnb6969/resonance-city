@@ -79,7 +79,7 @@ func refresh(force:bool=false)->void:
 	if remaining==0:paper.hide();signature=null;return
 	if force or not journey.has("growth_cutoff"):Rarity.ensure(journey)
 	reroll_button.visible=legacy_era.is_empty();reroll_button.text="翻卷 · %d"%Rarity.rerolls_left(journey);reroll_button.disabled=Rarity.rerolls_left(journey)<=0
-	footer.text="旧城已得权益 · 不消耗共鸣手札 · 可撤销" if not legacy_era.is_empty() else preload("res://scripts/ui/city_creation_draft_leaf.gd").footer(journey)
+	footer.text="旧城传承 · 不消耗共鸣手札 · 可撤销" if not legacy_era.is_empty() else preload("res://scripts/ui/city_creation_draft_leaf.gd").footer(journey)
 	var key:=[journey.pending_draft.duplicate(),journey.ranks.duplicate(),journey.get("draft_rarities",{}).duplicate(),remaining,legacy_era]
 	if force or key!=signature:
 		signature=key;rebuild()

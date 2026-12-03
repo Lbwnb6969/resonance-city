@@ -14,6 +14,7 @@ const FLOOR := 1.7
 const DIRECTIONS := [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
 const Roof=preload("res://scripts/world/city_creation_round_roof_geometry.gd")
 const RoofCoordinates=preload("res://scripts/visual/city_creation_roof_coordinates.gd")
+const Frontage=preload("res://scripts/world/city_creation_frontage.gd")
 
 static func build(renderer,house: Dictionary) -> Node3D:
 	var plan: Dictionary = Plan.for_house(house,renderer.state.houses,renderer.state.roads)
@@ -138,6 +139,14 @@ static func build(renderer,house: Dictionary) -> Node3D:
 	roof_body.add_child(roof_pick)
 	# The underside fascia closes the overhang without a solid square roof box.
 	renderer._cylinder(root,ROOF_RADIUS,ROOF_RADIUS,Roof.EAVE_HEIGHT,roof_center+Vector3.UP*Roof.eave_lift(house),renderer._material(color.darkened(0.20)),SIDES).name="RoundTowerEave"
+	var corbels := {}
+	for index in range(SIDES):
+		var angle := (index+.5)*TAU/SIDES
+		var at := roof_center+Vector3(sin(angle)*.909,-.127,cos(angle)*.909)
+		renderer._append_road_box(corbels,Vector3(.105,.155,.125),at,trim,Vector3(0,angle,0))
+	var course := MeshInstance3D.new()
+	course.name="RoundTowerCorbels";course.mesh=corbels.values()[0].surface.commit()
+	course.material_override=trim;root.add_child(course)
 	var top:float = plan.roof_top_y
 	_wind_vane(renderer,root,Vector3(center.x,top,center.y))
 	root.set_meta("round_tower",{"house_id":str(house.id),"center":center,"radius":RADIUS,"sides":SIDES,"levels":plan.cells.size(),"base_y":base,"footing_bottom":bottom,"roof_radius":ROOF_RADIUS,"eave_y":eave,"roof_top_y":top,"top":top+0.35,"roof_cell_id":str(plan.top_cell_id),"roof_triangles":roof.mesh.get_faces().size()/3,"profile_samples":PROFILE_SAMPLES,"radius_power":1. if Roof.authored(house) else RADIUS_POWER})
@@ -161,7 +170,7 @@ static func finish(renderer,root: Node3D,house: Dictionary) -> void:
 		var frame := root.get_node(str(record.cell_id)+"/"+str(record.name)) as Node3D
 		var entrance: Dictionary = record.entrance
 		var principal: bool = not primary.is_empty() and str(primary.cell_id)==str(entrance.cell_id) and primary.side==entrance.side
-		if bool(entrance.active): renderer._door_porch(frame,principal and str(house.get("role",""))=="bakery")
+		if bool(entrance.active): renderer._door_porch(frame,principal and str(house.get("role",""))=="bakery",Frontage.porch_plan(renderer.state,house,entrance))
 		if principal and not decorated:
 			renderer._role_frontage(frame,str(house.get("role","residential")))
 			decorated=true
@@ -195,6 +204,12 @@ static func _accessory_picks(root:Node3D,body:StaticBody3D,origin:Vector3)->void
 static func _window(renderer,frame: Node3D,palette: Array,cell_id:String,window_side:Vector2i) -> void:
 	var trim: Material = renderer._material(Color("dfd4bb"))
 	var dark: Material = renderer._material(Color("435e59"))
+	# Each side of the surround reaches back into the faceted masonry.
+	# The glazing remains on its original tangent plane.
+	for side: float in [-1.,1.]:
+		var jamb: MeshInstance3D = renderer._box(frame,Vector3(.092,.68,.118),Vector3(side*.197,1.0,-.014),trim)
+		jamb.name="RoundTowerSplayedJamb"
+		jamb.rotation.y=side*.21
 	renderer._box(frame,Vector3(0.47,0.69,0.07),Vector3(0,1.0,0.015),trim)
 	var pane:MeshInstance3D=renderer._box(frame,Vector3(0.35,0.55,0.035),Vector3(0,1.0,0.059),dark);pane.set_meta("creation_roof_window_glass",true);pane.set_meta("round_window",{"cell_id":cell_id,"side":window_side})
 	for x: float in [-0.12,0.12]:
@@ -206,6 +221,9 @@ static func _window(renderer,frame: Node3D,palette: Array,cell_id:String,window_
 
 static func _wind_vane(renderer,root: Node3D,at: Vector3) -> void:
 	var metal: Material = renderer._material(Color("766a4b"),0.72)
+	var copper: Material = renderer._material(Color("b58551"),.64)
+	renderer._cylinder(root,.071,.044,.085,at+Vector3.UP*.02,copper,8).name="RoundTowerCopperSocket"
+	renderer._cylinder(root,.044,.043,.023,at+Vector3.UP*.070,copper,8).name="RoundTowerCopperCollar"
 	renderer._cylinder(root,Roof.STEM_BOTTOM,Roof.STEM_TOP,Roof.STEM_HEIGHT,at+Vector3.UP*0.14,metal,8).name="RoundTowerWindVane"
 	renderer._box(root,Roof.BAR_SIZE,at+Vector3.UP*0.26,metal).name="RoundTowerVaneBar"
 	var flag:Array[Vector3]=[]

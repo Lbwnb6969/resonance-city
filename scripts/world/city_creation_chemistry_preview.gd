@@ -5,6 +5,7 @@ const Arcade = preload("res://scripts/world/city_creation_arcade_plan.gd")
 const Conservatory = preload("res://scripts/world/city_creation_conservatory_plan.gd")
 const Skybridge = preload("res://scripts/world/city_creation_skybridge_plan.gd")
 const Shape = preload("res://scripts/world/city_creation_chemistry_shapes.gd")
+const SpatialPreview = preload("res://scripts/world/city_creation_spatial_preview.gd")
 
 static func fork(source: RefCounted) -> RefCounted:
 	var city := State.new()
@@ -62,6 +63,7 @@ static func building(source: RefCounted, candidate: Dictionary) -> Array:
 	for bridge: Dictionary in _bridges(city):
 		if bridge not in old_bridges: rows.append(Shape.skybridge(bridge))
 	if not rows.any(func(row):return row.kind=="skybridge"):rows.append_array(preload("res://scripts/world/city_creation_bridge_discovery.gd").building(city,changed))
+	rows.append_array(SpatialPreview.building(source,city,str(changed.id)))
 	return rows
 
 static func _bridges(city: RefCounted) -> Array:
@@ -84,7 +86,7 @@ static func road(source: RefCounted, points: Array[Vector2], width: float, style
 	var encoded: Array = []
 	for point: Vector2 in points: encoded.append([point.x,point.y])
 	var draft := {"id":"preview_road","points":encoded,"width":width,"style":style,"bridge":true}
-	city.roads.append(draft)
+	city.roads.append(draft); city._frontage_cache.clear()
 	var rows: Array = []
 	var bounds := Rect2(points[0],Vector2.ZERO)
 	for point: Vector2 in points: bounds = bounds.expand(point)
@@ -100,4 +102,5 @@ static func road(source: RefCounted, points: Array[Vector2], width: float, style
 		rows.append(Shape.bridge(run))
 	rows.append_array(Shape.simple_bridge(profile,width))
 	if not profile.treads.is_empty(): rows.append(Shape.stairs(profile.treads))
+	rows.append_array(SpatialPreview.road(source,city))
 	return rows

@@ -17,6 +17,8 @@ var _flat_bins: Dictionary = {}
 var _query_bins: Dictionary = {}
 var _constant_bins: Dictionary = {}
 var _query_inputs: Dictionary = {}
+var _road_bin_records: Dictionary = {}
+var _road_bin_keys: Dictionary = {}
 var _signature: Variant = null
 var _input_signatures:Dictionary={}
 var stats:Dictionary={}
@@ -31,6 +33,8 @@ func copy_cache_from(source: RefCounted) -> void:
 	_query_bins = source._query_bins
 	_constant_bins = source._constant_bins
 	_query_inputs = source._query_inputs
+	_road_bin_records = source._road_bin_records
+	_road_bin_keys = source._road_bin_keys
 	_input_signatures=source._input_signatures
 	_signature = source._signature
 
@@ -40,103 +44,252 @@ func prepare(city: RefCounted,frontages:Dictionary={}) -> void:
 	if signature==_signature:stats={"rebuilt":0,"reused":profiles.size()};return
 	_signature = signature
 	var previous:=profiles;var previous_inputs:=_input_signatures
+	var old_bins:=_bins;var old_flat:=_flat_bins
 	var old_queries:=_query_bins;var old_constants:=_constant_bins;var old_query_inputs:=_query_inputs
-	profiles={};_bins={};_flat_bins={};_query_bins={};_constant_bins={};_query_inputs={};_input_signatures={};stats={"rebuilt":0,"reused":0}
+	var old_road_records:=_road_bin_records;var old_road_keys:=_road_bin_keys
+	profiles={};_bins={};_flat_bins={};_query_bins={};_constant_bins={};_query_inputs={};_input_signatures={};_road_bin_records={};_road_bin_keys={};stats={"rebuilt":0,"reused":0}
+	if frontages.is_empty() and city.has_meta("prepared_frontages"):
+		frontages = city.get_meta("prepared_frontages")
 	var doors: Array = []
+	var door_bins: Dictionary = {}
+	var door_order := 0
 	for house: Dictionary in city.houses:
-		for entry: Dictionary in (frontages[str(house.id)] if frontages.has(str(house.id)) else city.house_entrances(str(house.id))):
-			doors.append({"house_id":str(house.id),"at":entry.at,"y":float(house.get("base_y",0.0))+0.055,"road_id":str(entry.get("road_id","")),"active":bool(entry.active),"upper_anchor":Inputs.upper_anchor(house)})
+		var hid := str(house.id)
+		var base_y := float(house.get("base_y",0.0))+0.055
+		var upper := Inputs.upper_anchor(house)
+		for entry: Dictionary in (frontages[hid] if frontages.has(hid) else city.house_entrances(hid)):
+			var at: Vector2 = entry.at
+			var drow := {"house_id":hid,"at":at,"y":base_y,"road_id":str(entry.get("road_id","")),"active":bool(entry.active),"upper_anchor":upper}
+			var ordered := [door_order, drow]
+			door_order += 1
+			doors.append(drow)
+			var bkey := Vector2i(floori(at.x / 4.0), floori(at.y / 4.0))
+			if not door_bins.has(bkey): door_bins[bkey] = []
+			door_bins[bkey].append(ordered)
 	var junctions := _junctions(city)
-	var marker_inputs:Array=[]
-	for marker:Dictionary in Roundabouts.all(city.roads):marker_inputs.append([marker,city._ground_terrain.raw_height_at(marker.center)])
-	var common:=hash([city.waters,Bridges.era_signature(city),marker_inputs])
+	var all_markers: Array = Roundabouts.all(city.roads)
+	var marker_rows: Array = []
+	for marker:Dictionary in all_markers:
+		var m_center: Vector2 = marker.center
+		var m_rad: float = float(marker.radius) + 1.25
+		marker_rows.append([Rect2(m_center - Vector2.ONE * m_rad, Vector2.ONE * m_rad * 2.0), [marker, city._ground_terrain.raw_height_at(m_center)]])
+	var water_rows: Array = []
+	for water: Dictionary in city.waters:
+		var wpts: Array = water.points
+		var wb := Rect2(Vector2(float(wpts[0][0]), float(wpts[0][1])), Vector2.ZERO)
+		for wp: Array in wpts: wb = wb.expand(Vector2(float(wp[0]), float(wp[1])))
+		water_rows.append([wb.grow(float(water.width) * 0.5 + 3.8), water])
+	var era_sig := Bridges.era_signature(city)
+	var wd: RefCounted = null
+	if not city.waters.is_empty():
+		wd = preload("res://scripts/world/city_creation_water_distance.gd").new()
+		wd.prepare(city.waters)
+	var all_reused: bool = previous.size() == city.roads.size() and not old_bins.is_empty()
+	var build_jobs: Array = []
+	var rebuilt_ids: Dictionary = {}
 	for road: Dictionary in city.roads:
 		var id:=str(road.id);var profile_bounds:=Rect2(Vector2(road.points[0][0],road.points[0][1]),Vector2.ZERO)
 		for point:Array in road.points:profile_bounds=profile_bounds.expand(Vector2(point[0],point[1]))
-		var local_doors:=Inputs.for_road(road,doors)
-		var input:=hash([road,common,local_doors,junctions.get(id,[]),city._ground_terrain.raw_region_signature(profile_bounds.grow(float(road.width)+2.))])
+		var road_reach := profile_bounds.grow(float(road.width) * 0.5 + 2.0)
+		var local_waters: Array = []
+		for wrow: Array in water_rows:
+			if road_reach.intersects(wrow[0], true): local_waters.append(wrow[1])
+		var local_markers: Array = []
+		for mrow: Array in marker_rows:
+			if road_reach.intersects(mrow[0], true): local_markers.append(mrow[1])
+		var local_doors := _doors_for_road(road, profile_bounds.grow(0.85), door_bins)
+		var input:=hash([road,era_sig,local_waters,local_markers,local_doors,junctions.get(id,[]),city._ground_terrain.raw_region_signature(profile_bounds.grow(float(road.width)+2.))])
 		var reuse:bool=previous.has(id) and previous_inputs.get(id)!=null and previous_inputs[id]==input
-		var profile:Dictionary=previous[id] if reuse else _build(city,road,local_doors,junctions.get(id,[]))
-		stats["reused" if reuse else "rebuilt"]+=1
-		profiles[id] = profile;_input_signatures[id]=input
-		var samples: Array = profile.samples
-		for i in range(samples.size()-1):
-			var a: Vector2 = samples[i].xz
-			var b: Vector2 = samples[i+1].xz
+		_input_signatures[id]=input
+		if reuse:
+			profiles[id] = previous[id]
+			stats["reused"] += 1
+		else:
+			all_reused = false
+			rebuilt_ids[id] = true
+			build_jobs.append({"id": id, "road": road, "doors": local_doors, "junctions": junctions.get(id, [])})
+			stats["rebuilt"] += 1
+	if not build_jobs.is_empty():
+		if build_jobs.size() >= 2:
+			var built: Array = []
+			built.resize(build_jobs.size())
+			var bfn := func(bi: int) -> void:
+				var job: Dictionary = build_jobs[bi]
+				built[bi] = _build(city, job.road, job.doors, job.junctions, wd, all_markers)
+			var bgid := WorkerThreadPool.add_group_task(bfn, build_jobs.size(), 1, true, "RoadHeightsBuild")
+			WorkerThreadPool.wait_for_group_task_completion(bgid)
+			for bi in range(build_jobs.size()):
+				profiles[str(build_jobs[bi].id)] = built[bi]
+		else:
+			var job: Dictionary = build_jobs[0]
+			profiles[str(job.id)] = _build(city, job.road, job.doors, job.junctions, wd, all_markers)
+	if all_reused and previous.keys() == profiles.keys():
+		_bins = old_bins
+		_flat_bins = old_flat
+		_query_bins = old_queries
+		_constant_bins = old_constants
+		_query_inputs = old_query_inputs
+		_road_bin_records = old_road_records
+		_road_bin_keys = old_road_keys
+		stats.query_index_ms = 0.0
+		stats.query_reused = old_bins.size()
+		stats.query_rebuilt = 0
+		stats.query_tiles = _query_bins.size()
+		stats.constant_tiles = _constant_bins.size()
+		return
+	var dirty_bins: Dictionary = {}
+	var can_incremental: bool = not old_bins.is_empty() and not old_road_keys.is_empty()
+	if can_incremental:
+		for old_id: String in old_road_keys:
+			if not profiles.has(old_id) or rebuilt_ids.has(old_id):
+				for bk: Vector2i in old_road_keys[old_id]:
+					dirty_bins[bk] = true
+	for road: Dictionary in city.roads:
+		var id:=str(road.id)
+		var r_records: Array = []
+		var r_keys: Dictionary = {}
+		if not rebuilt_ids.has(id) and old_road_records.has(id):
+			r_records = old_road_records[id]
+			r_keys = old_road_keys[id]
+		else:
+			var profile: Dictionary = profiles[id]
+			var samples: Array = profile.samples
 			var radius := float(road.width)*0.5+0.05
-			var bounds := Rect2(a,Vector2.ZERO).expand(b).grow(radius)
-			var record := {"road":str(road.id),"index":i,"a":a,"b":b,"radius":radius}
-			# Arc position stays inside this one sample span. Keep original
-			# stepping-before-tread order, including both endpoint tolerances.
-			record.stepping_runs=[];record.treads=[]
-			var s0:float=samples[i].distance;var s1:float=samples[i+1].distance
-			for stepping:Dictionary in profile.stepping_runs:
-				if float(stepping.end)>=s0-.00001 and float(stepping.start)<=s1+.00001:record.stepping_runs.append(stepping)
-			for tread:Dictionary in profile.treads:
-				if float(tread.s1)>=s0-.000001 and float(tread.s0)<=s1+.000001:record.treads.append(tread)
-			for z in range(floori(bounds.position.y/BIN_SIZE),floori(bounds.end.y/BIN_SIZE)+1):
-				for x in range(floori(bounds.position.x/BIN_SIZE),floori(bounds.end.x/BIN_SIZE)+1):
-					var key := Vector2i(x,z)
-					if not _bins.has(key): _bins[key] = []
-					_bins[key].append(record)
+			for i in range(samples.size()-1):
+				var a: Vector2 = samples[i].xz
+				var b: Vector2 = samples[i+1].xz
+				var bounds := Rect2(a,Vector2.ZERO).expand(b).grow(radius)
+				var record := {"road":id,"index":i,"a":a,"b":b,"radius":radius,"stepping_runs":[],"treads":[]}
+				var s0:float=samples[i].distance;var s1:float=samples[i+1].distance
+				for stepping:Dictionary in profile.stepping_runs:
+					if float(stepping.end)>=s0-.00001 and float(stepping.start)<=s1+.00001:record.stepping_runs.append(stepping)
+				for tread:Dictionary in profile.treads:
+					if float(tread.s1)>=s0-.000001 and float(tread.s0)<=s1+.000001:record.treads.append(tread)
+				for z in range(floori(bounds.position.y/BIN_SIZE),floori(bounds.end.y/BIN_SIZE)+1):
+					for x in range(floori(bounds.position.x/BIN_SIZE),floori(bounds.end.x/BIN_SIZE)+1):
+						var key := Vector2i(x,z)
+						r_records.append([key, record])
+						r_keys[key] = true
+						if can_incremental: dirty_bins[key] = true
+		_road_bin_records[id] = r_records
+		_road_bin_keys[id] = r_keys
+		for pair: Array in r_records:
+			var key: Vector2i = pair[0]
+			if not _bins.has(key): _bins[key] = []
+			_bins[key].append(pair[1])
 
-	_build_flat_bins()
+	_build_flat_bins(old_flat if can_incremental else {}, dirty_bins if can_incremental else {})
 	var query_started:=Time.get_ticks_usec()
-	_build_query_bins(old_queries,old_constants,old_query_inputs)
+	_build_query_bins(old_queries,old_constants,old_query_inputs,dirty_bins if can_incremental else {})
 	stats.query_index_ms=float(Time.get_ticks_usec()-query_started)/1000.
 	stats.query_tiles=_query_bins.size();stats.constant_tiles=_constant_bins.size()
 
-func _build_query_bins(previous:Dictionary,constants:Dictionary,inputs:Dictionary)->void:
+func _build_query_bins(previous:Dictionary,constants:Dictionary,inputs:Dictionary,dirty_bins:Dictionary={})->void:
 	# Retain candidate order and the exact nearest-segment/tread solver. Smaller
 	# read-only tiles remove unrelated strip samples before a walker queries.
 	stats.query_reused=0;stats.query_rebuilt=0
-	for key:Vector2i in _bins:
-		var signature:=hash([_bins[key],_flat_bins.get(key,{})]);_query_inputs[key]=signature
-		if inputs.has(key) and inputs[key]==signature:
+	var use_dirty: bool = not dirty_bins.is_empty() and not inputs.is_empty()
+	if use_dirty:
+		_query_bins = previous.duplicate(false)
+		_constant_bins = constants.duplicate(false)
+		_query_inputs = inputs.duplicate(false)
+		for key: Vector2i in dirty_bins:
+			if not _bins.has(key):
+				_query_inputs.erase(key)
+				for z in range(4):
+					for x in range(4):
+						var small := key * 4 + Vector2i(x, z)
+						_query_bins.erase(small)
+						_constant_bins.erase(small)
+				continue
+			var signature := hash([_bins[key], _flat_bins.get(key, {})])
+			_query_inputs[key] = signature
+			if inputs.has(key) and inputs[key] == signature:
+				stats.query_reused += 1
+				continue
+			stats.query_rebuilt += 1
 			for z in range(4):
 				for x in range(4):
-					var small:=key*4+Vector2i(x,z)
-					if previous.has(small):_query_bins[small]=previous[small]
-					if constants.has(small):_constant_bins[small]=constants[small]
-			stats.query_reused+=1;continue
-		stats.query_rebuilt+=1
-		for z in range(4):
-			for x in range(4):
-				var small:=key*4+Vector2i(x,z);var low:=Vector2(small)*QUERY_BIN_SIZE
-				var high:=low+Vector2.ONE*QUERY_BIN_SIZE;var rows:Array=[]
-				for row:Dictionary in _bins[key]:
-					var a:Vector2=row.a;var b:Vector2=row.b;var radius:float=row.radius
-					if maxf(a.x,b.x)+radius<low.x or minf(a.x,b.x)-radius>high.x or maxf(a.y,b.y)+radius<low.y or minf(a.y,b.y)-radius>high.y:continue
-					rows.append(row)
-				if rows.is_empty():continue
-				# Squared distance to a segment is convex, so its maximum on
-				# this tile is bounded by the four corners. Any segment farther
-				# than the best such bound cannot win anywhere in the tile.
-				var upper:=INF;var corners:Array[Vector2]=[low,Vector2(high.x,low.y),high,Vector2(low.x,high.y)]
-				for row:Dictionary in rows:
-					var farthest:=0.
-					for corner:Vector2 in corners:farthest=maxf(farthest,corner.distance_squared_to(Geometry2D.get_closest_point_to_segment(corner,row.a,row.b)))
-					if farthest<=float(row.radius)*float(row.radius):upper=minf(upper,farthest)
-				var nearest_rows:Array=[]
-				for row:Dictionary in rows:
-					var a:Vector2=row.a;var b:Vector2=row.b
-					var dx:=maxf(0.,maxf(minf(a.x,b.x)-high.x,low.x-maxf(a.x,b.x)))
-					var dz:=maxf(0.,maxf(minf(a.y,b.y)-high.y,low.y-maxf(a.y,b.y)))
-					if dx*dx+dz*dz<=upper+.000001:nearest_rows.append(row)
-				_query_bins[small]=nearest_rows
-				var flat:Variant=_flat_bins.get(key)
-				if flat==null:continue
-				for cover:Dictionary in flat.covers:
-					var contains:=true
-					for corner:Vector2 in [low,Vector2(high.x,low.y),high,Vector2(low.x,high.y)]:
-						if corner.distance_squared_to(Geometry2D.get_closest_point_to_segment(corner,cover.a,cover.b))>=float(cover.radius2)-.000001:contains=false;break
-					if contains:_constant_bins[small]=float(flat.y);break
+					var small := key * 4 + Vector2i(x, z)
+					_query_bins.erase(small)
+					_constant_bins.erase(small)
+			_fill_query_bin(key, _query_bins, _constant_bins)
+		stats.query_reused += _bins.size() - stats.query_rebuilt
+		return
+	var keys_to_build: Array[Vector2i] = []
+	for key: Vector2i in _bins:
+		var signature := hash([_bins[key], _flat_bins.get(key, {})])
+		_query_inputs[key] = signature
+		if inputs.has(key) and inputs[key] == signature:
+			for z in range(4):
+				for x in range(4):
+					var small := key * 4 + Vector2i(x, z)
+					if previous.has(small): _query_bins[small] = previous[small]
+					if constants.has(small): _constant_bins[small] = constants[small]
+			stats.query_reused += 1
+		else:
+			keys_to_build.append(key)
+	stats.query_rebuilt = keys_to_build.size()
+	if keys_to_build.size() >= 128:
+		var n := keys_to_build.size()
+		var out_q: Array = []; out_q.resize(n)
+		var out_c: Array = []; out_c.resize(n)
+		var qfn := func(ki: int) -> void:
+			var lq := {}; var lc := {}
+			_fill_query_bin(keys_to_build[ki], lq, lc)
+			out_q[ki] = lq; out_c[ki] = lc
+		var qgid := WorkerThreadPool.add_group_task(qfn, n, 4, true, "RoadQueryBins")
+		WorkerThreadPool.wait_for_group_task_completion(qgid)
+		for ki in range(n):
+			_query_bins.merge(out_q[ki], true)
+			_constant_bins.merge(out_c[ki], true)
+	else:
+		for key: Vector2i in keys_to_build:
+			_fill_query_bin(key, _query_bins, _constant_bins)
 
-func _build_flat_bins() -> void:
+func _fill_query_bin(key: Vector2i, target_q: Dictionary, target_c: Dictionary) -> void:
+	var bin_rows: Array = _bins[key]
+	var flat: Variant = _flat_bins.get(key)
+	for z in range(4):
+		for x in range(4):
+			var small := key * 4 + Vector2i(x, z)
+			var low := Vector2(small) * QUERY_BIN_SIZE
+			var high := low + Vector2.ONE * QUERY_BIN_SIZE
+			var rows: Array = []
+			for row: Dictionary in bin_rows:
+				var a: Vector2 = row.a; var b: Vector2 = row.b; var radius: float = row.radius
+				if maxf(a.x, b.x) + radius < low.x or minf(a.x, b.x) - radius > high.x or maxf(a.y, b.y) + radius < low.y or minf(a.y, b.y) - radius > high.y: continue
+				rows.append(row)
+			if rows.is_empty(): continue
+			var upper := INF
+			var corners: Array[Vector2] = [low, Vector2(high.x, low.y), high, Vector2(low.x, high.y)]
+			for row: Dictionary in rows:
+				var farthest := 0.0
+				for corner: Vector2 in corners: farthest = maxf(farthest, corner.distance_squared_to(Geometry2D.get_closest_point_to_segment(corner, row.a, row.b)))
+				if farthest <= float(row.radius) * float(row.radius): upper = minf(upper, farthest)
+			var nearest_rows: Array = []
+			for row: Dictionary in rows:
+				var a: Vector2 = row.a; var b: Vector2 = row.b
+				var dx := maxf(0.0, maxf(minf(a.x, b.x) - high.x, low.x - maxf(a.x, b.x)))
+				var dz := maxf(0.0, maxf(minf(a.y, b.y) - high.y, low.y - maxf(a.y, b.y)))
+				if dx * dx + dz * dz <= upper + 0.000001: nearest_rows.append(row)
+			target_q[small] = nearest_rows
+			if flat == null: continue
+			for cover: Dictionary in flat.covers:
+				var contains := true
+				for corner: Vector2 in corners:
+					if corner.distance_squared_to(Geometry2D.get_closest_point_to_segment(corner, cover.a, cover.b)) >= float(cover.radius2) - 0.000001: contains = false; break
+				if contains: target_c[small] = float(flat.y); break
+
+func _build_flat_bins(old_flat:Dictionary={},dirty_bins:Dictionary={}) -> void:
 	# A bin whose every possible road hit has the same height needs only a
 	# coverage check. Slopes, bridges with changing Y, stairs and stepping
 	# stones keep the original nearest-segment solver below.
+	var use_dirty: bool = not dirty_bins.is_empty() and not old_flat.is_empty()
 	for key: Vector2i in _bins:
+		if use_dirty and not dirty_bins.has(key):
+			if old_flat.has(key): _flat_bins[key] = old_flat[key]
+			continue
 		var y:=NAN;var uniform:=true;var covers: Array[Dictionary]=[]
 		for row: Dictionary in _bins[key]:
 			var profile: Dictionary=profiles[row.road]
@@ -156,9 +309,33 @@ func _build_flat_bins() -> void:
 func _junctions(city: RefCounted) -> Dictionary:
 	return Landings.prepare(city)
 
-func _build(city: RefCounted,road: Dictionary,doors: Array,junctions: Array) -> Dictionary:
+func _doors_for_road(road: Dictionary, bounds: Rect2, door_bins: Dictionary) -> Array:
+	var road_id := str(road.id)
+	var pairs: Array = []
+	var x0 := floori(bounds.position.x / 4.0)
+	var y0 := floori(bounds.position.y / 4.0)
+	var x1 := floori(bounds.end.x / 4.0)
+	var y1 := floori(bounds.end.y / 4.0)
+	for bz in range(y0, y1 + 1):
+		for bx in range(x0, x1 + 1):
+			for pair: Array in door_bins.get(Vector2i(bx, bz), []):
+				var door: Dictionary = pair[1]
+				if door.active and not str(door.road_id).is_empty() and str(door.road_id) != road_id:
+					continue
+				if bounds.has_point(door.at):
+					pairs.append(pair)
+	if pairs.size() > 1:
+		pairs.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	var result: Array = []
+	for pair: Array in pairs:
+		result.append(pair[1])
+	return result
+
+func _build(city: RefCounted,road: Dictionary,doors: Array,junctions: Array,wd: RefCounted = null,all_markers: Array = []) -> Dictionary:
 	var samples: Array = []
 	var distance := 0.0
+	var terrain: RefCounted = city._ground_terrain
+	var has_waters: bool = not city.waters.is_empty()
 	for i in range(1,road.points.size()):
 		var a := Vector2(float(road.points[i-1][0]),float(road.points[i-1][1]))
 		var b := Vector2(float(road.points[i][0]),float(road.points[i][1]))
@@ -167,53 +344,77 @@ func _build(city: RefCounted,road: Dictionary,doors: Array,junctions: Array) -> 
 			if i>1 and j==0: continue
 			var at := a.lerp(b,float(j)/float(count))
 			if not samples.is_empty(): distance += at.distance_to(Vector2(samples[-1].xz))
-			var clearance: float = city.water_clearance(at)
-			var raw: float = city._ground_terrain.raw_height_at(at)
+			var river := absf(at.x - (3.0 + sin(at.y * 0.17) * 0.52)) - 2.3
+			var clearance: float = river if not has_waters else (float(wd.distance(at, river)) if wd != null else float(city.water_clearance(at)))
+			var raw: float = terrain.raw_height_at(at)
 			var legacy := 0.055+0.185*(1.0-smoothstep(-0.05,0.65,clearance))
 			samples.append({"xz":at,"distance":distance,"y":maxf(raw+0.075,legacy),"bridge":clearance < -0.02})
 	var original: Array = []
-	for sample: Dictionary in samples: original.append(sample.y)
+	original.resize(samples.size())
+	for idx in range(samples.size()): original[idx] = samples[idx].y
 	for i in range(1,samples.size()-1):
 		if not samples[i].bridge: samples[i].y = (float(original[i-1])+float(original[i])+float(original[i+1]))/3.0
 	# Each actual door projects onto this physical centreline, including doors
 	# beside a through road. Anchor at the same base as its house and porch.
 	var anchors: Array = []
+	var road_id := str(road.id)
+	const UpperStoop = preload("res://scripts/world/city_creation_upper_stoop.gd")
+	var sample_count := samples.size()
 	for door: Dictionary in doors:
-		if door.active and not str(door.road_id).is_empty() and str(door.road_id)!=str(road.id): continue
+		if door.active and not str(door.road_id).is_empty() and str(door.road_id)!=road_id: continue
+		var dat: Vector2 = door.at
 		var nearest := 0.82
+		var nearest_sq := nearest * nearest
 		var arc := -1.0
-		for i in range(samples.size()-1):
+		for i in range(sample_count-1):
 			var a: Vector2 = samples[i].xz
 			var b: Vector2 = samples[i+1].xz
-			var point := Geometry2D.get_closest_point_to_segment(door.at,a,b)
-			var gap: float = point.distance_to(door.at)
-			if gap>=nearest: continue
-			nearest = gap
-			arc = float(samples[i].distance)+point.distance_to(a)
-		if arc>=0.0: anchors.append({"distance":arc,"y":preload("res://scripts/world/city_creation_upper_stoop.gd").anchor_y(city,door,samples,arc),"house_id":str(door.house_id)})
+			if dat.x < minf(a.x, b.x) - nearest or dat.x > maxf(a.x, b.x) + nearest or dat.y < minf(a.y, b.y) - nearest or dat.y > maxf(a.y, b.y) + nearest:
+				continue
+			var ab := b - a
+			var len2 := ab.length_squared()
+			var point := a if len2 <= 0.0 else a + ab * clampf((dat - a).dot(ab) / len2, 0.0, 1.0)
+			var gap_sq: float = point.distance_squared_to(dat)
+			if gap_sq >= nearest_sq: continue
+			nearest_sq = gap_sq
+			nearest = sqrt(gap_sq)
+			arc = float(samples[i].distance) + point.distance_to(a)
+		if arc>=0.0: anchors.append({"distance":arc,"y":UpperStoop.anchor_y(city,door,samples,arc),"house_id":str(door.house_id)})
 	var flat_intervals := _flat_anchor_intervals(anchors)
-	for sample: Dictionary in samples:
-		if sample.bridge: continue
-		var weight := 0.0
-		var target: float = sample.y
-		for anchor: Dictionary in anchors:
-			var influence := 1.0-smoothstep(0.0,2.4,absf(float(sample.distance)-float(anchor.distance)))
-			if influence>weight: weight=influence; target=float(anchor.y)
-		for interval: Dictionary in flat_intervals:
-			if float(sample.distance)>=float(interval.low) and float(sample.distance)<=float(interval.high): weight=1.0;target=float(interval.y)
-		sample.y = lerpf(float(sample.y),target,weight)
+	if not anchors.is_empty() or not flat_intervals.is_empty():
+		for sample: Dictionary in samples:
+			if sample.bridge: continue
+			var s_dist: float = sample.distance
+			var weight := 0.0
+			var target: float = sample.y
+			for anchor: Dictionary in anchors:
+				var ad := absf(s_dist - float(anchor.distance))
+				if ad >= 2.4: continue
+				var influence := 1.0 - smoothstep(0.0, 2.4, ad)
+				if influence > weight: weight = influence; target = float(anchor.y)
+			for interval: Dictionary in flat_intervals:
+				if s_dist >= float(interval.low) and s_dist <= float(interval.high): weight = 1.0; target = float(interval.y)
+			if weight > 0.0:
+				sample.y = lerpf(float(sample.y), target, weight)
 	# A shared flat landing wins over an individual doorway's approach. Both
 	# roads use the same raw-height anchor, so their actual crossing cannot
 	# contain two incompatible decks or a stair hidden by the other strip.
-	for sample: Dictionary in samples:
-		var weight := 0.0
-		var target: float = sample.y
-		for junction: Dictionary in junctions:
-			var gap := Vector2(sample.xz).distance_to(junction.at)
-			var radius: float = junction.radius
-			var influence := 1.0-smoothstep(radius,radius+1.2,gap)
-			if influence>weight: weight=influence;target=float(junction.y)
-		sample.y=lerpf(float(sample.y),target,weight)
+	if not junctions.is_empty():
+		for sample: Dictionary in samples:
+			var weight := 0.0
+			var target: float = sample.y
+			var sxz: Vector2 = sample.xz
+			for junction: Dictionary in junctions:
+				var radius: float = junction.radius
+				var max_r := radius + 1.2
+				var jat: Vector2 = junction.at
+				if absf(sxz.x - jat.x) >= max_r or absf(sxz.y - jat.y) >= max_r: continue
+				var gap := sxz.distance_to(jat)
+				if gap >= max_r: continue
+				var influence := 1.0 - smoothstep(radius, max_r, gap)
+				if influence > weight: weight = influence; target = float(junction.y)
+			if weight > 0.0:
+				sample.y = lerpf(float(sample.y), target, weight)
 	# Preserve the .24m default bridge deck; raised banks can lift a complete
 	# wet span, with a short dry approach, instead of dipping into the river.
 	var cursor := 0
@@ -240,12 +441,17 @@ func _build(city: RefCounted,road: Dictionary,doors: Array,junctions: Array) -> 
 			var weight := 1.0-smoothstep(0.0,SteppingPlan.APPROACH,maxf(0.0,gap))
 			sample.y=lerpf(dry_height,SteppingPlan.crossing_height(stepping,arc),weight)
 			sample.stepping=true
-	for marker: Dictionary in Roundabouts.all(city.roads):
+	var markers := all_markers if not all_markers.is_empty() else Roundabouts.all(city.roads)
+	for marker: Dictionary in markers:
 		var center: Vector2=marker.center
-		var target: float=city._ground_terrain.raw_height_at(center)+0.075
+		var target: float=terrain.raw_height_at(center)+0.075
+		var m_rad := float(marker.radius)
+		var max_r := m_rad + 1.2
 		for sample: Dictionary in samples:
-			var weight:=1.0-smoothstep(float(marker.radius),float(marker.radius)+1.2,Vector2(sample.xz).distance_to(center))
-			sample.y=lerpf(float(sample.y),target,weight)
+			var sxz: Vector2 = sample.xz
+			if absf(sxz.x - center.x) >= max_r or absf(sxz.y - center.y) >= max_r: continue
+			var weight:=1.0-smoothstep(m_rad,max_r,sxz.distance_to(center))
+			if weight > 0.0: sample.y=lerpf(float(sample.y),target,weight)
 	var treads := _treads(city,samples,float(road.width))
 	var elevated := not treads.is_empty()
 	for sample: Dictionary in samples:

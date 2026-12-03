@@ -55,5 +55,8 @@ static func begin(music:Node,value:Dictionary)->Dictionary:
 	music.phonograph.mix=value.duplicate(true);music.phonograph.candidate_player=node;music.add_child(node)
 	return {"ok":true,"message":"正在准备保存的同源混音"}
 static func conflict(music:Node)->bool:
+	var conductor:=music.get_node_or_null("AudioConductor") if music!=null else null
+	if conductor!=null:
+		return music._loading or music.concert_active or not conductor.authored_active.is_empty() or not conductor.authored_ready.is_empty() or (conductor.active_authored_score!=null and is_instance_valid(conductor.active_authored_score) and conductor.active_authored_score.worker!=null) or (conductor.active_lyria_preview!=null and is_instance_valid(conductor.active_lyria_preview))
 	var authored:Node=music.get_node_or_null("AuthoredScore")
 	return music._loading or music.concert_active or music.has_meta("authored_score") or music.has_meta("authored_score_ready") or (authored!=null and authored.worker!=null) or music.get_node_or_null("LyriaSpatialPreview")!=null

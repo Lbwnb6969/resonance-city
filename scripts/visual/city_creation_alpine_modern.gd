@@ -4,6 +4,7 @@ const Wall = preload("res://scripts/visual/city_creation_wall_material.gd")
 const Plan = preload("res://scripts/world/city_creation_alpine_plan.gd")
 const Pick = preload("res://scripts/visual/city_creation_roof_pick.gd")
 const Eco = preload("res://scripts/visual/city_creation_modern_archetypes.gd")
+const Details = preload("res://scripts/visual/city_creation_special_roof_craft.gd")
 
 static func facade(renderer, wall: Node3D, door: bool, p: Array, house: Dictionary, cell: Dictionary, direction: Vector2i) -> void:
 	var kind := Plan.kind_for(house)
@@ -53,6 +54,17 @@ static func roof(renderer, root: Node3D, house: Dictionary, p: Array, cell: Dict
 		_prism(renderer,frame,[b,b+Vector3(0,0,forward-back),c+Vector3(0,0,forward-back),c],slate)
 		var soffit := Wall.source(p[2],null,"component",Wall.Kind.CANTILEVER)
 		for x: float in [-1.02,1.02]: renderer._box(frame,Vector3(.10,.085,forward-back),Vector3(x,y+(.10 if x>0 else -.02),(back+forward)*.5),soffit)
+		# Cedar rafter tails stay beneath the deep eave and inside its footprint.
+		var tails: Dictionary = {}
+		for side: float in [-1.,1.]:
+			for i in range(6):
+				var z := lerpf(back+.15,forward-.15,float(i)/5.)
+				var at := Vector3(side*.948,y+(.046 if side>0. else -.032),z)
+				renderer._append_road_box(tails,Vector3(.20,.046,.074),at,wood)
+		var tail: Dictionary = tails.values()[0]
+		var cedar := MeshInstance3D.new()
+		cedar.name="ExposedCedarRafters";cedar.mesh=tail.surface.commit();cedar.material_override=wood
+		frame.add_child(cedar)
 		renderer._box(frame,Vector3(.095,.095,forward-back),Vector3(.23,y+.69,(back+forward)*.5),wood).name="JoinedCedarRidge"
 		for index in range(2):
 			if join[index]: continue
@@ -75,12 +87,24 @@ static func roof(renderer, root: Node3D, house: Dictionary, p: Array, cell: Dict
 	else:
 		renderer._box(frame,Vector3(2.04,.14,2.04),Vector3(0,y+.03,0),stone)
 		renderer._box(frame,Vector3(1.92,.32,.95),Vector3(0,y+.24,-.45),stone)
-		var garden := Node3D.new(); frame.add_child(garden); garden.position=Vector3(0,y+.42,-.35); garden.scale=Vector3.ONE*.62
+		var garden := Node3D.new(); frame.add_child(garden); garden.position=Vector3(0,y+.40-.16*.62,-.35); garden.scale=Vector3.ONE*.62
 		Eco.populate_roof(renderer,garden,house,cell,0.,p)
 		for x: float in [-.86,.86]: renderer._box(frame,Vector3(.045,.32,.70),Vector3(x,y+.25,.54),wood)
 	var body := StaticBody3D.new(); frame.add_child(body)
 	body.set_meta("house_id",str(house.id)); body.set_meta("cell_id",str(cell.id)); body.set_meta("cell",cell.duplicate(true))
 	Pick.from_children(body,frame,"AlpineRoofPick")
+	if kind==Plan.Kind.SPLIT_GABLE_CHALET:
+		for index in range(2):
+			if not join[index]: Details.brackets(renderer,frame,y,1. if index==1 else -1.,wood)
+		if house.get("architecture","")=="chalet":
+			var SwissCraft := preload("res://scripts/visual/city_creation_swiss_craft.gd")
+			var dark_wood := Wall.source(p[2].lerp(Color("5d3e2a"),.72),null,"component",Wall.Kind.TIMBER)
+			var dark_stone := Wall.source(p[0].lerp(Color("847e6e"),.65),null,"component",Wall.Kind.STONE)
+			SwissCraft.side_eave_corbels(renderer,frame,dark_wood,y-.01,-.89,[-.62,0.,.62],.18,-1.)
+			SwissCraft.side_eave_corbels(renderer,frame,dark_wood,y+.10,.89,[-.62,0.,.62],.18,1.)
+			SwissCraft.maybe_add_stone_chimney(renderer,frame,house,cell,front,y,stone,slate,dark_stone)
+	elif kind==Plan.Kind.STEPPED_TERRACE_HOUSE:
+		Details.terrace_coping(renderer,frame,y)
 	if house.role=="bakery":root.set_meta("chimneys",[node.position+Vector3(.6,y+.5,-.6)])
 	return {"cell_id":str(cell.id),"roof_y":float(house.get("base_y",0.))+y,"cantilever":[.16,.17,.12][kind],"alpine_kind":kind,"archetype":Eco.roof_kind(house,cell),"front":front,"joined_ends":join,"lawn":kind==2}
 

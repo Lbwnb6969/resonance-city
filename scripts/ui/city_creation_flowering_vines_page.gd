@@ -14,7 +14,7 @@ func refresh()->void:
 	var city:RefCounted=demo.state;visible=city.CreationPolicy.is_free(city)
 	choice.disabled=not Plan.unlocked(city) or demo.edit_pending() or demo.gallery.busy
 	choice.set_pressed_no_signal(bool(city.creative_settings.get("presentation",{}).get("flowering_vines",false)))
-	detail.text="新账期等级2可选。爱奥尼长馆的边柱外侧添花穗，原有免费细藤保留。" if not Plan.unlocked(city) else "已得外观 · 适配爱奥尼长馆边柱。暂停经营保留；关闭此项或自动装饰可收起花穗。"
+	detail.text="轻经营达到 Lv.2 后可选。爱奥尼长馆的边柱外侧添花穗，原有免费细藤保留。" if not Plan.unlocked(city) else "已得外观 · 适配爱奥尼长馆边柱。暂停经营保留；关闭此项或自动装饰可收起花穗。"
 func change(value:bool)->void:
 	var result:=Plan.set_enabled(demo.state,value)
 	if result.ok:

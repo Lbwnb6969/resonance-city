@@ -14,7 +14,7 @@ func refresh()->void:
 	var city:RefCounted=demo.state;visible=city.CreationPolicy.is_free(city)
 	choice.disabled=not Plan.unlocked(city) or demo.edit_pending() or demo.gallery.busy
 	choice.set_pressed_no_signal(bool(city.creative_settings.get("presentation",{}).get("window_pennants",false)))
-	detail.text="新账期等级2后可选；为有房间与屋面支撑的房屋添一对彩幡。" if not Plan.unlocked(city) else "已得外观 · 依最高房间的实际屋面挂出一对彩幡；关闭可撤回，暂停保资格。"
+	detail.text="轻经营达到 Lv.2 后可选；为有房间与屋面支撑的房屋添一对彩幡。" if not Plan.unlocked(city) else "已得外观 · 依最高房间的实际屋面挂出一对彩幡；关闭可撤回，暂停保留。"
 func change(value:bool)->void:
 	var result:=Plan.set_enabled(demo.state,value)
 	if result.ok:

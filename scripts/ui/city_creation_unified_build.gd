@@ -48,13 +48,15 @@ static func _roof_hit(hit:Dictionary,body:Object)->bool:
 static func hover(demo:Node3D)->bool:
 	if demo.tool!=0:return false
 	demo.candidate=resolve(demo.state,demo.hovered,demo._ground_at(demo.pointer),Input.is_key_pressed(KEY_ALT))
+	if demo.candidate.has("new_house"):
+		demo.candidate["yaw"]=preload("res://scripts/visual/city_creation_door_preview.gd").resolve_yaw(demo,demo.candidate.new_house)
 	var key:=str(demo.candidate)
 	if key==demo.preview_key:return true
 	demo.preview_key=key;demo.town.clear_preview()
 	if demo.candidate.has("cell"):demo.town.set_preview(demo.candidate.house_id,demo.candidate.cell,demo.candidate.valid)
 	else:
 		var at:Vector2=demo.candidate.new_house
-		demo.town.set_preview("",{"x":0,"z":0,"level":0,"kind":"room","origin":[at.x,at.y],"base_y":demo.candidate.base_y},demo.candidate.valid)
+		demo.town.set_preview("",{"x":0,"z":0,"level":0,"kind":"room","origin":[at.x,at.y],"base_y":demo.candidate.base_y,"yaw":float(demo.candidate.get("yaw",0.0))},demo.candidate.valid)
 	demo.chemistry_brush.building(demo.candidate)
 	return true
 static func stroke_height(demo:Node3D)->float:
@@ -62,7 +64,7 @@ static func stroke_height(demo:Node3D)->float:
 static func hint(demo:Node3D)->String:
 	if demo.house_drawing:
 		return "松开建成整笔 · Esc 取消" if demo.house_stroke_result.get("ok",false) else str(demo.house_stroke_result.get("message","本笔未落定"))
-	if not demo.candidate.get("valid",true):return str(demo.candidate.reason)
+	if demo.has_world_pointer and demo.get_viewport().gui_get_hovered_control() == null and not demo.candidate.get("valid",true):return str(demo.candidate.reason)
 	if demo.candidate.has("cell"):
 		return "吸附 %s · 第%d层%s · 拖动连建"%[demo.candidate.get("host_name",demo.candidate.house_id),int(demo.candidate.cell.level)+1,"露台" if demo.candidate.cell.kind=="terrace" else "房间"]
 	return "点地筑屋 · 靠屋吸附营造 · Alt 自由落点"

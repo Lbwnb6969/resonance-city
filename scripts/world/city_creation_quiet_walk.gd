@@ -83,7 +83,7 @@ func _advance(actor:Dictionary,delta:float)->bool:
 	var distance:=delta*SPEED;var moving:=false
 	for transition in range(8):
 		if actor.index>=actor.route.size():
-			if preload("res://scripts/world/city_creation_ghat_network.gd").rest(life,actor) or preload("res://scripts/world/city_creation_plaza_pergola_network.gd").rest(life,actor):return false
+			if preload("res://scripts/world/city_creation_ghat_network.gd").rest(life,actor) or preload("res://scripts/world/city_creation_plaza_pergola_network.gd").rest(life,actor) or _admire_landmark(life,actor):return false
 			var key:String=preload("res://scripts/world/city_creation_plaza_pergola_network.gd").next_key(life._network,actor)
 			if key.is_empty():key=Routes.next_key(life.graph,life.positions,actor.current,actor.previous,actor.origin,actor.seed,actor.turn)
 			if key.is_empty():actor.wait=1.5;return moving
@@ -100,3 +100,13 @@ func _advance(actor:Dictionary,delta:float)->bool:
 		if stride>=length:actor.index+=1
 		if distance<=0.:return moving
 	return moving
+static func _admire_landmark(life:Node3D,actor:Dictionary)->bool:
+	if actor.get("landmark_turn",-1)==actor.turn:return false
+	var at:=Routes.planar(actor.node.position)
+	for lm:Dictionary in life.state.placed_landmarks:
+		var pos:=Vector2(float(lm.position[0]),float(lm.position[1]))
+		if at.distance_to(pos)<=5.2:
+			var face:=pos-at
+			if face.length_squared()>.01:actor.node.rotation.y=atan2(face.x,face.y)
+			actor.landmark_turn=actor.turn;actor.wait=4.5+posmod(actor.seed,3)*.8;return true
+	return false

@@ -6,20 +6,42 @@ const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
 ## sharing live Nodes or GPU resources with worker threads.
 
 const DOMAINS := ["houses", "roads", "waters", "terrain", "plants","landmarks","plazas"]
+const PLANTING_GROUND_ROADS := 1
+
+static func cow_snapshot(state: RefCounted) -> Dictionary:
+	# Zero full-city deep copy: outer arrays are shallow-copied, and State COW
+	# replaces modified rows rather than mutating committed row Dictionaries.
+	var result := {
+		"revision": int(state.revision),
+		"terrain_policy": state.terrain_policy,
+		"music_mode": state.music_mode,
+		"houses": state.houses.duplicate(false),
+		"roads": state.roads.duplicate(false),
+		"waters": state.waters.duplicate(false),
+		"terrain": state.terrain_strokes.duplicate(false),
+		"plants": state.plants.duplicate(false),
+		"landmarks": state.placed_landmarks.duplicate(false),
+		"plazas": preload("res://scripts/world/city_creation_plaza_loops.gd").change_rows(state),
+	}
+	result.planting_ground = [
+		result.houses,
+		result.roads,
+		result.waters,
+		result.terrain,
+		state.terrain_policy,
+		state.biome_seed.duplicate(),
+		state.districts.duplicate(false),
+		result.landmarks,
+		state.plaza_loops.duplicate(false),
+		state.creative_settings.duplicate(true),
+		state.era_modifiers.duplicate(),
+		state.harmony_journey.get("traditions", []).duplicate(),
+	]
+	return result
+
 
 static func snapshot(state: RefCounted) -> Dictionary:
-	return {
-		"revision": int(state.revision),
-		"terrain_policy":state.terrain_policy,
-		"houses": state.houses.duplicate(true),
-		"roads": state.roads.duplicate(true),
-		"waters": state.waters.duplicate(true),
-		"terrain": state.terrain_strokes.duplicate(true),
-		"plants": state.plants.duplicate(true),
-		"planting_ground":planting_ground(state).duplicate(true),
-		"landmarks":state.placed_landmarks.duplicate(true),
-		"plazas":preload("res://scripts/world/city_creation_plaza_loops.gd").change_rows(state),
-	}
+	return cow_snapshot(state)
 
 static func planting_ground(city:RefCounted)->Array:
 	# Plant-only edits keep the visible ground. Every input that can move its
@@ -34,7 +56,7 @@ static func diff(previous: Dictionary, current: Dictionary) -> Dictionary:
 	for domain: String in DOMAINS:
 		var old_rows: Array = previous.get(domain, [])
 		var new_rows: Array = current.get(domain, [])
-		var changed := _changed_rows(domain, old_rows, new_rows)
+		var changed := _changed_rows(old_rows, new_rows)
 		if changed.is_empty() and not previous.is_empty():
 			continue
 		labels.append(domain)
@@ -43,11 +65,8 @@ static func diff(previous: Dictionary, current: Dictionary) -> Dictionary:
 			for row: Dictionary in new_rows:
 				bounds.append({"domain": domain, "old": Rect2(), "new": _bounds(domain, row)})
 		else:
-			for row: Dictionary in changed:
-				var key := _row_key(row)
-				var old_row: Dictionary = _find(old_rows, key)
-				var new_row: Dictionary = _find(new_rows, key)
-				bounds.append({"domain": domain, "old": _bounds(domain, old_row), "new": _bounds(domain, new_row)})
+			for pair: Array in changed:
+				bounds.append({"domain": domain, "old": _bounds(domain, pair[0]), "new": _bounds(domain, pair[1])})
 	return {
 		"labels": labels,
 		"counts": counts,
@@ -56,25 +75,32 @@ static func diff(previous: Dictionary, current: Dictionary) -> Dictionary:
 		"revision": int(current.get("revision", -1)),
 	}
 
-static func _changed_rows(domain: String, old_rows: Array, new_rows: Array) -> Array:
+static func _changed_rows(old_rows: Array, new_rows: Array) -> Array:
+	if old_rows.size() == new_rows.size():
+		var identical := true
+		for i in range(old_rows.size()):
+			if not is_same(old_rows[i], new_rows[i]):
+				identical = false
+				break
+		if identical:
+			return []
 	var old_map: Dictionary = {}
 	var new_map: Dictionary = {}
 	for row: Dictionary in old_rows: old_map[_row_key(row)] = row
 	for row: Dictionary in new_rows: new_map[_row_key(row)] = row
 	var changed: Array = []
 	var keys: Array = old_map.keys()
-	for key: Variant in new_map.keys():
-		if not keys.has(key): keys.append(key)
+	for key: Variant in new_map:
+		if not old_map.has(key): keys.append(key)
 	keys.sort()
 	for key: Variant in keys:
-		if old_map.get(key, null) != new_map.get(key, null):
-			changed.append(new_map.get(key, old_map.get(key, {})))
+		var old_val: Variant = old_map.get(key, null)
+		var new_val: Variant = new_map.get(key, null)
+		if is_same(old_val, new_val):
+			continue
+		if old_val != new_val:
+			changed.append([old_map.get(key,{}),new_map.get(key,{})])
 	return changed
-
-static func _find(rows: Array, key: String) -> Dictionary:
-	for row: Dictionary in rows:
-		if _row_key(row) == key: return row
-	return {}
 
 static func _row_key(row: Dictionary) -> String:
 	if row.has("id"): return str(row.id)

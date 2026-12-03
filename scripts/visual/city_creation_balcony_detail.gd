@@ -10,7 +10,7 @@ func _process(_delta:float)->void:
 	if meshes.is_empty():
 		for mesh:MeshInstance3D in host.find_children("*","MeshInstance3D",true,false):
 			if mesh.get_meta("balcony_rail",false):meshes.append(mesh)
-	var show_detail:=camera.size<=28. if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else camera.global_position.distance_squared_to(host.global_transform*host.get_meta("balcony_center",Vector3.ZERO))<784.
+	var show_detail:=camera.size<=28. if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else camera.global_position.distance_squared_to(host.global_transform*host.get_meta("balcony_center",Vector3.ZERO))<2800.
 	if last==show_detail:return
 	last=show_detail
 	for mesh:MeshInstance3D in meshes:mesh.visible=show_detail

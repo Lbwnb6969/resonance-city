@@ -1567,42 +1567,136 @@
       }
     },
     "current_construction_spec": {
-      "latest_rendered_candidate_entry": {
-        "name": "新渲染分轨直接进入隔离L",
-        "scope": "明确启动参数预选本地分轨包，手选播放和收藏",
-        "release_live": 15,
-        "fixed_cpu": 24,
-        "pointer": "GitHub现用目录无临时候选，启动过程未修改",
-        "limits": "测试分轨原件留本地，正式采用与听感待验"
-      },
-      "latest_music_density_preferences": {
-        "name": "隔离音乐偏好和同曲分轨对照",
-        "scope": "v2隔离试听，正式默认待听评",
-        "checks": 33,
-        "seconds": 14.364,
-        "measured_clip_samples": 0,
-        "action": "F1安静保留背景与主动拨弦，原生Undo/Redo不换流；曲尾从自动改固定后用原播放器重复原曲。",
-        "full_run": "验证记录/PlayTest/music_density_preferences_20261120"
-      },
       "document": "文档/54_V7_最终施工改造总案.md",
       "source": "文档/来源/20261029_resonance_city_v7_审阅原稿.md",
       "source_sha256": "38f8cc6f003e86cc908b174a9f36add1765ca81cf2dfa43877608b41737d3232",
       "adopted": "用户2026-10-29要求V7最终优化作为实际施工改造版本；不改历史完成状态。",
-      "next_step": "M84 亲水石埠及错层台宅公共入口已验收。按模块导航建模与材质，定位临水土路迎镜侧的连续细白边，先区分铺面、路侧支撑与软路缘，再修实际来源，保持路网、拾取、旧作品与撤销。水面接缝与旧池外侧浅沙边已柔化；整体M84～M86仍待，仅本地施工。",
-      "latest_public_ghat_approach": {
-        "chapter": "62 水渠、沿岸道路与水岸资格",
-        "evidence": "验证记录/PlayTest/waterfront_public_approach_20261120/ghat_live_release",
-        "cpu_checks": 62,
-        "native_checks": 29,
-        "native_seconds": 11.695,
-        "regressions": {
-          "legacy_free_ghat": 52,
-          "waterfront": 183,
-          "side_shore": 68,
-          "regional_echo": 36
+      "next_step": "M84同城四类空间的声部交接已实窗验收。按54和专题B接通独立地标的L声源定位，核拆除、撤销与旧链接失效。集中听评及正式采用待验。",
+      "latest_four_space_route": {
+        "chapter": "文档54第4.2节、专题B及文档70",
+        "report": "验证记录/PlayTest/civic_response_20261120/route_repaired/report.json",
+        "native": {"checks": 38, "seconds": 54.295, "pcm_seconds": 47.093333, "clipped_samples": 0},
+        "regressions": {"expression_geometry": 34, "expression_context": 16, "ancient_native": 25},
+        "backup": "验证记录/PlayTest/civic_response_20261120/route_backup/files.tsv",
+        "verified_action": "同城原生拖移镜头，四轨曲依次庭院大提琴、水岸钢琴、礼乐单簧管；断路和Ctrl+Z后游标继续。L显式切旧版曲在百工听到回应。有效临水面补足距离衰减，过滤古典屋顶无面积碰撞面，长廊和列柱廊屋顶拾取通过。",
+        "remaining": "独立地标可发声但总谱缺直接声源链接；集中听评及整体验收待做。"
+      },
+      "latest_civic_forecourt_response": {
+        "chapter": "文档54第4.2节、专题B及文档70",
+        "evidence": "验证记录/PlayTest/civic_response_20261120",
+        "cpu": {"expression_geometry": 30, "expression_context": 16, "music_sequence_fit": 77, "candidate_record": 26},
+        "civic_native": {"checks": 17, "seconds": 37.474, "pcm_seconds": 31.082667, "clipped_samples": 0},
+        "craft_native": {"checks": 14, "seconds": 41.835, "clipped_samples": 0},
+        "isolated_release": {"checks": 17, "seconds": 37.392},
+        "publication": {"origin": "aceb6158a8a8555becefefc62b9dbffd50234454", "design": "f4d777407483c628ac6e48c6e025a6646067806f", "evidence": "验证记录/轮次发布/a8dbbc296"},
+        "backup": "验证记录/PlayTest/civic_response_20261120/local_backup/files.tsv",
+        "verified_action": "四轨手选版以有效前场控制单簧管答句；真实断路、拆除、Ctrl+Z、收藏回放通过。原签名百工曲的空间层亦通过断路、拆除及撤销。三轨谱与三份MIDI重新导出逐文件一致。",
+        "remaining": "两首曲的局部实录支持响应正确，待同城组合路线、集中听评和正式采用。大音频保存在本机。"
+      },
+      "latest_space_focus": {
+        "chapter": "文档54第4.2节与四专题总案L空间入口",
+        "evidence": "验证记录/PlayTest/spatial_contract_review_20261120/locate_native_v5/report.json",
+        "native": {"checks": 41, "seconds": 20.992, "isolated_release_checks": 41, "isolated_release_seconds": 21.553},
+        "audio_follow_up": {"report": "验证记录/PlayTest/spatial_contract_review_20261120/music_native_final/report.json", "checks": 25, "seconds": 52.0, "pcm_seconds": 48.106667, "clipped_samples": 0},
+        "next_audio_baseline": {"expression_geometry": 23, "expression_context": 16, "chamber_orchestration": 37},
+        "publication": {"origin": "ce47c2f850243bb935d0d1b7af03e8f31e4cd574", "design": "24d5863454576e52eb8486d8cd22f248202f984b", "evidence": "验证记录/轮次发布/63f69dd65"},
+        "backup": "验证记录/PlayTest/spatial_contract_review_20261120/space_focus_backup/files.tsv",
+        "verified_action": "原生L点击定位四类真实几何，定位不写作者数据。断路保留局部空间，旧链接失效，Ctrl+Z恢复原空间报告和旧倍率；个人档及播放器池保持。",
+        "remaining": "《屋前的风》实窗中真实庭院入大提琴、水岸入钢琴；同一总谱内仍可点声音来源。删池塘使钢琴退出而庭院声部保持，Ctrl+Z复入且母曲游标连续。百工、礼乐实际分轨和集中听评待验。"
+      },
+      "latest_spatial_contract_baseline": {
+        "chapter": "文档54第4.2至4.3节",
+        "evidence": "验证记录/PlayTest/spatial_contract_review_20261120",
+        "cpu": {"free_spatial_guidance": 22, "spatial_voice": 17, "growth_rights": 217},
+        "remaining": "已刷新空间提示、声音来源和旧权益基线；下一步按四类几何契约做真实声画操作复验。"
+      },
+      "latest_scene_music_reentry": {
+        "chapter": "专题B第2.3节与文档70游戏接入",
+        "evidence": "验证记录/PlayTest/music_scene_reentry_20261120",
+        "native": {"scene_reentry": 18, "seconds": 11.809, "breath_seconds": 5.299954, "formal_route": 60, "formal_seconds": 32.644, "clipped_samples": 0},
+        "cpu": {"era_fit": 24, "sequence_fit": 76, "era_observation": 30},
+        "combined": {"checks": 49, "seconds": 147.185, "first_song_seconds": 137.273469, "breath_seconds": 3.000077, "pcm_seconds": 143.274667, "clipped_samples": 0, "cold_checks": 9, "cold_seconds": 8.318},
+        "publication": {"origin": "7b2ecbb8add07e59ee3ced23e4953ad07f4603f2", "design": "6e54420d710298d702444a0c39b7f9f43ad4a841", "evidence": "验证记录/轮次发布/2a95e2eb1", "isolated_release_checks": 18},
+        "backup": "验证记录/PlayTest/music_scene_reentry_20261120/local_backup/files.tsv",
+        "verified_action": "真实首屋触声在建造当帧捕获；L播放并到曲尾，无适配时只听自然声。天气按钮使同一田园场景匹配雨曲，原播放器接续；原生Undo/Redo不中断新曲，固定模式在途续包可取消。正式自由城缺包和显式旧档复验通过。",
+        "remaining": "换天气探针从真实收尾窗进入，二十屋组合按原长播完整首曲；已用真实作品馆按钮打开隔离作品并还原接续曲。集中听评及正式采用待验。"
+      },
+      "latest_formal_music_route_probe": {
+        "chapter": "专题B第2.3节与文档54",
+        "evidence": "验证记录/PlayTest/formal_music_route_20261120/native/report.json",
+        "native": {"checks": 59, "passed": 55, "seconds": 45.822, "pcm_seconds": 4.683, "clipped_samples": 0},
+        "verified_action": "正式自由城空地、连续建造、撤销及缺包保持自然声。显式旧档和旧谱可播放，返回自由城恢复留白。桌面目录21首MP3按SHA全部匹配现有目录来源ID。",
+        "remaining": "旧用例固定57首与当前目录不符；首屋短声捕获、预期两首轮播和试听文案断言未通过，原因须分别复查。"
+      },
+      "latest_rendered_candidate_entry": {
+        "chapter": "专题B与文档70制作接入",
+        "evidence": "验证记录/PlayTest/rendered_candidate_entry_20261120",
+        "launcher": "验证记录/PlayTest/rendered_candidate_entry_20261120/试听新渲染的屋前的风.lnk",
+        "verified_action": "实际隔离启动参数预选本地分轨，点击L播放及展开后用真实收藏按钮保存。冷读检查路径与签名，真实留声机按原混音重开；缺轨有提示，现用曲库和个人存档相同。",
+        "native": {"checks": 15, "seconds": 4.111, "default_launcher_checks": 15, "missing_layer_checks": 7, "pcm_seconds": 1.6, "clipped_samples": 0},
+        "cpu": {"candidate_record": 26, "fixed_repeat_duplicate_render": 24},
+        "publication": {"origin": "69e7a011243c8d92d5caaad38aadc68bd508b053", "design": "41f3226e9694b23b3fb4ed1e703f1899b1a96726", "evidence": "验证记录/轮次发布/20d025f9f", "isolated_release_checks": 15},
+        "backup": "验证记录/PlayTest/rendered_candidate_entry_20261120/local_backup/files.tsv",
+        "remaining": "本地候选只在隔离会话手选。正式默认、听感及自然声正式入口回退另验。"
+      },
+      "latest_music_density_preferences": {
+        "chapter": "文档54第5.2节、专题B及文档70",
+        "evidence": "验证记录/PlayTest/music_density_preferences_20261120",
+        "native": {"report": "验证记录/PlayTest/music_density_preferences_20261120/native_v2/report.json", "checks": 33, "seconds": 14.405, "pcm_seconds": 7.79733333333333, "clipped_samples": 0, "breath_seconds": 3.016642},
+        "cpu": {"era_observation": 30, "record": 26, "sequence_fit": 76, "music_batch": 110},
+        "record_replay": {"checks": 32, "seconds": 12.569},
+        "publication": {"origin": "accee0c65276f81b61c001bb9514718d1a02dbdd", "design": "bfeb0cb949a19c7e99be99573e5007487883228c", "evidence": "验证记录/轮次发布/0e433c8e6", "isolated_release_checks": 33},
+        "verified_action": "实窗F1切换自动、固定和安静，原背景、母曲游标及主动拨弦持续，安静清除本次居民短句。原生撤销/重做、隔离冷读、收藏格式通过。曲尾已有自动候选时改固定，以同一播放器重复原曲。",
+        "backup": "验证记录/PlayTest/music_density_preferences_20261120/local_backup/files.tsv",
+        "remaining": "手选v2可在线切换模式。正式默认仍待听评。工作区审计恢复输出，既有5项材料路径或指纹差异与9项发布链接待隔离核对。"
+      },
+      "latest_authored_cue_harmony": {
+        "chapter": "专题B短提示音与文档54第5.3节",
+        "evidence": "验证记录/PlayTest/authored_harmony_20261120",
+        "manifest_sha256": "f1754a017581e0942038325259975f4d67191c41b94de07d9848b7ffac13a298",
+        "native": {"checks": 36, "seconds": 6.815, "score_bars": 36, "played_midi": [62,64,-1], "clipped_samples": 0},
+        "legacy_native": {"checks": 48, "seconds": 8.623, "scope": "旧测量和声、无谱木声、新建和冷读、换城释放"},
+        "verified_action": "L实窗启动原分轨，原生P拨同一屋顶。夹具定位开头、后续小节和谱尾，核对实际短槽音符与母曲流；旧收藏包指纹不改，三条MIDI及score.json从标准Python重导出字节一致。",
+        "publication": {
+          "origin": "4fff800b678a40b8f789aa385c2406b748473d21",
+          "design": "7f7c92a949dfaf59ef9aef0a7dda2c03b182464a",
+          "evidence": "验证记录/轮次发布/15f630636",
+          "scope": "完整库含作曲导出器、原创和声运行支持和设计说明。修复Git换行造成的124份旧签名JSON的完整性，61首目录链路逐文件核对。隔离发布副本挂本地谱包后的实窗36/36。设计库同步文档70。试听目录、混音对照和音频留在本地。"
         },
-        "verified": "可测房门、全宽公共道路和已发布Life石埠干阶形成同一连通证明。水域并集边界与实际干阶同源。原生启用石埠、L、Undo/Redo、物理拾取和本地冷读一致。旧自由存档采用时仍升级33并留原件，当前47原位启用。",
-        "remaining": "现代退台屋平台、复杂水岸整验和集中听评。施工审计工具仍阻于既有结构化candidate字段，本轮实时远端读遇TLS中断，主规格原稿SHA一致。"
+        "backup": "验证记录/PlayTest/authored_harmony_20261120/local_backup/files.tsv",
+        "remaining": "本轮跳转用于定位短音，整曲自然接续沿既有长测。正式播放和人工听评待验。"
+      },
+      "latest_waterfront_publication": {
+        "origin": "7904daae2c878178cad82ae03e1f215bf055f36f",
+        "design": "a6715f98f77a912eaa8f331401078770413c5ca5",
+        "evidence": "验证记录/轮次发布/9a7109362",
+        "scope": "完整库含石埠与退台入口代码、夹具、设计与进度。完整库发布副本GL29+21项，远端树已核验。设计库投影超预算，按原远端树同步文档62，新增段落链接原完整库提交，未同步运行层。"
+      },
+      "latest_music_mix_comparison": {
+        "chapter": "专题B与文档70",
+        "evidence": "验证记录/PlayTest/music_mix_comparison_20261120",
+        "native": {"report": "验证记录/PlayTest/music_mix_comparison_20261120/native_v4/report.json", "checks": 23, "seconds": 13.034, "pcm_seconds": 8.26666666666667, "pcm_peak": 0.103424072265625, "clipped_samples": 0, "breath_seconds": 3.016382},
+        "cpu": {"checks": 110, "seconds": 20.913},
+        "backup": "验证记录/PlayTest/music_mix_comparison_20261120/local_backup_v4/files.tsv",
+        "verified_action": "L切换随空间、仅背景和展开分轨，游标、播放流、个人作品和音频池保持。夹具移游标靠近曲尾，自然留白后自动接续且复位配器。暂停、结束、旧v1曲目，以及当前混音按旧版收藏协议重开通过。",
+        "remaining": "同曲配器对照、试听城和四首用户曲本地。集中听评与正式采用待验。"
+      },
+      "latest_curated_city_listening": {
+        "chapter": "专题B 集中试听与同源分层",
+        "evidence": "验证记录/PlayTest/curated_city_listening_20261120/native_v2",
+        "launcher": "验证记录/PlayTest/curated_city_listening_20261120/打开集中试听城.lnk",
+        "native_checks": 30,
+        "native_seconds": 46.51,
+        "layered_pcm_seconds": 21.45,
+        "compatibility": {
+          "evidence": "验证记录/PlayTest/m84_score_compatibility_20261120",
+          "external_schema1_checks": 23,
+          "master_section_checks": 610,
+          "signed_bundle_checks": 9
+        },
+        "verified_action": "真实L依次播放四首用户曲，原创曲从空地移到院落和池边，B进入石埠干阶，曲目签名和游标连续。原生收藏冷读核对街景与签名，作品隔离入口另验。",
+        "backup": "验证记录/PlayTest/curated_city_listening_20261120/local_backup/files.tsv",
+        "remaining": "录音用于技术核验，五首完整曲的集中听评和正式采用待做。"
       },
       "latest_modern_terrace_approach": {
         "chapter": "62 修路及水岸资格",
@@ -1610,13 +1704,401 @@
         "cpu_checks": 41,
         "native_checks": 21,
         "native_seconds": 11.73,
-        "schemas": [
-          20,
-          47
-        ],
+        "schemas": [20, 47],
         "verified_action": "原型册选择错层台宅，实际干踏与街面全宽接通，L标明退台入口。三个平台和三个新石踏的最终24个顶角、原生Undo/Redo、隔离冷读及坡差反例通过。",
         "backup": "验证记录/PlayTest/modern_waterfront_terrace_20261120/local_backup/files.tsv",
         "remaining": "沿用悬挑茶台及船坞用途。集中听评、正式采用与M84整轮验收待做。"
+      },
+      "latest_public_ghat_approach": {
+        "chapter": "62 水渠、沿岸道路与水岸资格",
+        "evidence": "验证记录/PlayTest/waterfront_public_approach_20261120/ghat_live_release",
+        "cpu_checks": 62,
+        "native_checks": 29,
+        "native_seconds": 11.695,
+        "regressions": {"legacy_free_ghat": 52, "waterfront": 183, "side_shore": 68, "regional_echo": 36},
+        "verified": "可测房门、全宽公共道路和已发布Life石埠干阶形成同一连通证明。水域并集边界与实际干阶同源。原生启用石埠、L、Undo/Redo、物理拾取和本地冷读一致。旧自由存档采用时仍升级33并留原件，当前47原位启用。",
+        "remaining": "现代退台屋平台、复杂水岸整验和集中听评。施工审计工具仍阻于既有结构化candidate字段，本轮实时远端读遇TLS中断，主规格原稿SHA一致。"
+      },
+      "latest_mixed_public_frontages": {
+        "chapter": "60 修路与空间预演",
+        "evidence": "验证记录/PlayTest/mixed_public_frontages_20261120/native_release",
+        "cpu_checks": 33,
+        "native_checks": 38,
+        "regressions": {"civic": 323, "artisan": 158, "guildhall_roof": 241, "road_trim": 146, "junctions": 10919, "legacy": 375, "legacy_works": 27},
+        "verified": "纵向文艺会馆的公共门洞、柱脚、调坡门廊与成区同源，侧翼接路保持局部空间。古典柱廊、锯齿工坊和会馆同路独立成区，普通礼乐标签无前场。原生Shift点路和Enter裁路、L、Undo/Redo、独立冷读通过。裁路预演按候选路网重算自动街坊，旧作品的自动街坊校验与存档身份保持。",
+        "remaining": "组合水岸界面、M84整验和集中听评。施工审计脚本遇现有结构化candidate字段报错，已独立核对主规格原稿SHA和origin/main。"
+      },
+      "latest_music_source_focus": {
+        "chapter": "61 城市总谱L",
+        "evidence": "验证记录/PlayTest/music_source_focus_20261120/native_click",
+        "cpu_checks": 13,
+        "native_checks": 25,
+        "native_seconds": 52.101,
+        "pcm": {
+          "clipped_samples": 0,
+          "ok": true,
+          "peak": 0.1492919921875,
+          "seconds": 48.1173333333333
+        },
+        "verified_action": "《屋前的风》已实际混入池塘来源，原生点L的池塘将视点移至真实水体中心；总谱继续打开、游标继续走、作品和撤销栈等值。删池撤销保持声部链路，异城与缺失源无操作。",
+        "backup": "验证记录/PlayTest/music_source_focus_20261120/local_backup/files.tsv",
+        "remaining": "隔离正式播放候选的源可点；普通总谱编配的显示仍沿已有方案。真实鼠标定位验证覆盖池塘，院落及道路等由CPU核坐标。跨风貌体量整验与集中听评继续。"
+      },
+      "latest_published_road_history_view": {
+        "chapter": "文档60",
+        "evidence": "验证记录/PlayTest/road_history_view_20261120/native_verified",
+        "native": {
+          "checks": 39,
+          "seconds": 53.218,
+          "legacy_houses": 127,
+          "quick_views": [
+            {
+              "contact_matches_publication": true,
+              "early_matches_publication": true,
+              "early_mesh_ids": [
+                "r22",
+                "r30"
+              ],
+              "preview_collision_count": 0,
+              "touched_ids": [
+                "r22",
+                "r30",
+                "r62"
+              ]
+            },
+            {
+              "contact_matches_publication": true,
+              "early_matches_publication": true,
+              "early_mesh_ids": [
+                "r22",
+                "r30",
+                "r62"
+              ],
+              "preview_collision_count": 0,
+              "touched_ids": [
+                "r22",
+                "r30",
+                "r62"
+              ]
+            }
+          ],
+          "timings": {
+            "baseline": {
+              "draw": {
+                "first_expected_visible_ms": 42.426,
+                "input_to_publication_ms": 5809.693
+              },
+              "undo": {
+                "first_expected_visible_ms": 4673.547,
+                "input_to_publication_ms": 5441.634
+              },
+              "redo": {
+                "first_expected_visible_ms": 4934.551,
+                "input_to_publication_ms": 5693.269
+              }
+            },
+            "candidate": {
+              "draw": {
+                "first_expected_visible_ms": 44.689,
+                "input_to_publication_ms": 5804.65
+              },
+              "undo": {
+                "first_expected_visible_ms": 51.237,
+                "input_to_publication_ms": 5380.137
+              },
+              "redo": {
+                "first_expected_visible_ms": 45.035,
+                "input_to_publication_ms": 5538.537
+              }
+            }
+          }
+        },
+        "cpu": {
+          "change_set": 6,
+          "bridge_surface": 9,
+          "junction_integration": 42,
+          "legacy_roundtrip": 375
+        },
+        "pcm": {
+          "clipped_samples": 0,
+          "ok": true,
+          "peak": 0.39935302734375,
+          "seconds": 28.7146666666667
+        },
+        "backup": "验证记录/PlayTest/road_history_view_20261120/local_backup/files.tsv",
+        "limits": "缓存最近一次已发布纯道路编辑的两侧。其他历史正常走发布。地表接触纹理、路面及接缝先可见，地形碰撞、生活路网、供货和实际连通仍在正式发布更新。两次夹具误把Godot匿名节点名当成网格数据，保留原结果及逐路对照，最终按实际网格、属性、实例变换和地表图层核验。"
+      },
+      "latest_code_authored_layered_music": {
+        "chapter": "专题B",
+        "evidence": "验证记录/PlayTest/code_authored_music_20261120",
+        "command": "python -X utf8 tools/compose_doorstep_breeze.py --out 数据/音乐资产/游戏音乐包/20261120_doorstep_breeze_v2",
+        "source_id": "44ef56a325825a7b2fa3b942f38ac315638936aaa5fb8c5318b9d43ccad9690c",
+        "track": {"name": "屋前的风", "seconds": 111.68798185941043, "bars": 36, "bpm": 64, "notes": [117,16,16], "layers": [1,2,4], "trial_entries": 89, "automatic_candidate": false},
+        "offline": {"endpoint_pcm_error": 0, "peak_bound": 0.224639892578125, "opening_rms": 0.023999972460361042},
+        "native": {"checks": 18, "seconds": 51.616, "pcm_seconds": 47.584, "pcm_peak": 0.149322509765625, "clipped_samples": 0, "court_cello": 0.250069235753872, "shore_piano": 0.180023148552661, "undo_piano": 0.180394671424272},
+        "native_caption": {"checks": 19, "seconds": 51.547, "evidence": "验证记录/PlayTest/code_authored_music_20261120/native_l_caption", "pcm": {"clipped_samples": 0, "ok": true, "peak": 0.1492919921875, "seconds": 47.552}, "backup": "验证记录/PlayTest/code_authored_music_20261120/l_caption_local_backup/files.tsv"},
+        "cpu": {"sequence": 76},
+        "backup": "验证记录/PlayTest/code_authored_music_20261120/local_backup/files.tsv",
+        "limits": "首渲染偏弱，调整声部比例后用第二个签名包。当前仅L手选，日常自动曲和原曲入库总数保持。已验证实际空间切换和原生撤销，集中听评与正式采用待做。"
+      },
+      "latest_mixed_city_15_minute_music": {
+        "chapter": "专题B",
+        "evidence": "验证记录/PlayTest/mixed_city_music_long_20261120/native_full",
+        "command": "Godot --path . --rendering-method gl_compatibility --audio-driver WASAPI --script res://验证记录/PlayTest/mixed_city_music_long_20261120/long_journey_live.gd -- --isolated-session --out-dir=res://验证记录/PlayTest/mixed_city_music_long_20261120/native_full",
+        "native": {"checks": 40, "seconds": 934.606, "houses": [127,129], "natural_changes": 5, "independent_checks": 9},
+        "pcm": {"rate": 48000, "channels": 2, "frames": 43489280, "seconds": 906.0266666667, "peak": [0.4267578125,0.41400146484375], "clipped_samples": 0, "zero_windows_20ms": 0},
+        "operations": "原生盖房Undo/Redo、移动、日夕夜、三处长停、收藏冷读、真实留声机与背景恢复，河湾自然接入。旧城道路另见供货发布轮。",
+        "backup": "验证记录/PlayTest/mixed_city_music_long_20261120/local_backup/files.tsv",
+        "limits": "技术长测通过，艺术听评和正式采用待做；先前烟测对legacy误用free铺装的夹具以实际喷泉广场替换。"
+      },
+      "latest_second_version_scene_tracks": {
+        "evidence": "验证记录/PlayTest/new_scene_music_20261120",
+        "backup": "验证记录/PlayTest/new_scene_music_20261120/local_backup/files.tsv",
+        "originals": 86,
+        "trial_entries": 88,
+        "tracks": ["初屋微光", "草坡午憩", "河湾缓流", "雨歇屋檐"],
+        "checks": {"era_fit": 23, "sequence_fit": 76, "launcher_native": 15, "weather_native": 12},
+        "song_seconds": 148.271,
+        "natural_handoff_seconds": 3.016525,
+        "journey_pcm_seconds": 159.328,
+        "listening_approved": false,
+        "note": "前20项原生首屋、自然曲尾、水岸回应和草坡通过。天气旧夹具从春季多点一下越过太阳雨，独立校正到实际按钮、雨声、Ctrl+Z/Y 12项全过。四份MP3双端SHA一致，17份旧投递及84条既有试听保留。"
+      },
+      "latest_legacy_road_supply_publication": {
+        "evidence": "验证记录/PlayTest/road_after_publication_20261120/supply_candidate/report.json",
+        "backup": "验证记录/PlayTest/road_after_publication_20261120/supply_local_backup/files.txt",
+        "checks": {"native": 24, "civic_supply": 62, "wish_fulfilment": 66, "spatial_prepared": 48},
+        "full_publication_ms": [5809.693, 5441.634, 5693.269],
+        "first_visible_ms": [42.426, 4673.547, 4934.551],
+        "worst_frame_gap_ms": [818.874, 768.087, 758.718],
+        "worker_supply_ms": [471.561, 409.129, 420.0],
+        "note": "127屋修路、撤销、重做的18个供货行均等于现场冷算；已Join未发布的删路结果被Undo挡回，旧库存和收据守恒。Master 22.4秒零削波。"
+      },
+      "latest_legacy_road_civic_readiness_reuse": {
+        "evidence": "验证记录/PlayTest/road_after_publication_20261120/civic_reuse",
+        "native": {"checks": 21, "seconds": 48.716, "baseline_checks": 21, "baseline_seconds": 64.088, "debut_before_ms": [347.505, 348.464, 339.686], "debut_after_ms": [0.052, 0.036, 0.034], "bind_after_ms": [992.783, 964.868, 993.026], "max_frame_gap_ms": [1784.112,1746.739,1791.010], "road_visible_ms": [45.687,4617.593,4548.764], "publication_ms": [6743.221,6364.332,6339.774]},
+        "cpu": {"civic_supply_checks": 57, "wish_fulfilment_checks": 66},
+        "pcm": {"seconds": 21.952, "peak": 0.2848816, "clipped_samples": 0},
+        "coverage": "开业观察复用当代供货已绑定的资格和真实路网连通。进入或换城的基线仍逐户计算，前后旧首批、收据、库存与独立重开行为实测。127屋原生实划/撤销/重做、旧档、固定声池和连续签名背景通过。三步规划、街景及障碍均与独立重算相等。",
+        "limits": "两次实窗含背景准备与独立冷算，整段耗时只按各自样例记录。首次可见约4.6秒的待发布撤销重做仍在，供货几何绑定约1秒。M84至M86整验、正式听评与15分钟长听继续。"
+      },
+      "latest_legacy_road_street_plan_publication": {
+        "evidence": "验证记录/PlayTest/road_after_publication_20261120/street_candidate",
+        "native": {"checks": 21, "seconds": 64.404, "site_wishes_before_ms": [1704.928, 1696.303, 1695.960], "site_wishes_after_ms": [1331.211, 1306.619, 1302.116], "max_frame_gap_ms": [2781.634, 2745.195, 2791.726], "road_visible_ms": [54.25, 4616.32, 4631.41], "publication_ms": [7396.13, 7361.52, 7423.14]},
+        "cpu": {"spatial_prepared_checks": 48, "street_wonders_checks": 50, "civic_supply_checks": 57, "wish_fulfilment_checks": 66},
+        "pcm": {"seconds": 29.472, "peak": 0.3993530, "clipped_samples": 0},
+        "coverage": "同一127屋旧城实划与原生Ctrl+Z/Y。接入同发布代已经准备的街景缓存，三次同步结果的支撑、摆位、障碍和规划全量与独立重算逐项相同。CPU实际老供货、首批领取、收据及独立冷读通过，实窗保存原件及个人档。",
+        "limits": "原始完整发布约7.9–8秒，本步7.36–7.42秒。撤销重做的首个可见变化仍约4.6秒，最终最长采样间隔2.79秒，剩余心愿检查与其他同帧消费者仍待拆和减。专题B长听与正式听评未完成。"
+      },
+      "latest_legacy_road_planning_publication": {
+        "evidence": "验证记录/PlayTest/road_after_publication_20261120/planning_candidate",
+        "native": {"checks": 18, "seconds": 61.573, "baseline_checks": 15, "baseline_seconds": 61.670, "tram_before_ms": [957.223, 934.594, 944.578], "tram_after_ms": [2.478, 2.493, 2.492], "max_frame_gap_before_ms": [3483.584, 3424.918, 3463.272], "max_frame_gap_after_ms": [3131.391, 3118.051, 3120.330], "road_visible_after_ms": [40.62, 4516.05, 4597.91], "publication_after_ms": [7684.37, 7634.10, 7718.24]},
+        "cpu": {"spatial_prepared_checks": 48, "curved_tram_checks": 24, "tram_tea_checks": 9},
+        "pcm": {"seconds": 28.853333, "peak": 0.3993530, "clipped_samples": 0},
+        "coverage": "旧城规划由既有Life worker按实际路网计算并随最新代发布。127屋同一路原生松手、撤销、重做三次对照，规划127行和独立重算逐项相等，旧城道路原ID、居民网络代次、完整背景播放、个人档与原件通过。未变旧网络快路及废弃free包拒绝通过。",
+        "limits": "已发布后撤销重做的首次可见等待仍约4.5秒，完整发布仍约7.7秒，旧经营心愿检查约1.70秒主线程。原CPU断言要求旧城无预备，后续夹具试图反序列化直接篡改政策的假档被拒，失败留存。最终同代政策反例仍验证废弃旧包并直接对照新规划。"
+      },
+      "latest_unseeked_mixed_city_sequence": {
+        "evidence": "验证记录/PlayTest/mixed_city_music_journey_20261120/unseeked_native",
+        "native": {"checks": 35, "raw_passed": 34, "raw_failed": 1, "seconds": 359.038, "first_complete": "1-11", "second_complete": "1-04", "third_started": "3-04", "breath_seconds": [3.132927, 3.219901]},
+        "review": {"checks": 5, "max_cursor_minus_wall_delta_seconds": [0.017392, 0.016485], "max_recorded_road_redo_trace_gap_seconds": 3.895238},
+        "pcm": {"seconds": 328.714667, "sample_rate_hz": 48000, "peak": 0.4113159, "clipped_samples": 0, "digital_zero_20ms_windows": 0},
+        "coverage": "实际L起播，无跳播，西庭院短掠复返后在河岸稳定，1-11完整结束后接1-04；后者完整播放期间真实拖到东侧、修路、撤销、重做，随后接3-04。城原件、个人档、旧规则与声池保持。原始时间轴和三个阶段原图留存。",
+        "limits": "原始一项失败把两次渲染采样之间的播放步长当成跳播，原报告保留。独立按各曲游标差对读墙钟，偏差小于18ms，确认两首都从头自然播完。道路三次操作的完整发布间隔约8秒，单次可见反馈和长帧成本另测。五分多钟技术记录，15分钟旅程和正式听评继续。"
+      },
+      "latest_mixed_city_era_clock_verification": {
+        "evidence": "验证记录/PlayTest/mixed_city_music_journey_20261120/era_clock_verified",
+        "native": {"baseline_checks": 17, "baseline_seconds": 56.104, "verified_checks": 39, "verified_seconds": 77.133, "river_baseline_wall_seconds": 14.956136, "river_verified_wall_seconds": 5.792009, "first_breath_wall_seconds": 5.246229, "first_breath_active_seconds": 3.121319, "road_release_idle_seconds": 3.064951},
+        "regression": {"timing_and_era_cpu_checks": 30, "free_native_checks": 36, "free_native_seconds": 35.385},
+        "pcm": {"seconds": 44.117333, "peak": 0.3026733, "clipped_samples": 0},
+        "coverage": "以未暂停的单调时间观察风貌，换候选与松手从当次采样开始计时。原127屋实窗，短掠不换风貌，持续河岸观察后1-11仍播，接草野风貌，再在东侧实划道路验证停笔与钟表风貌接续。L页确在曲间暂停，最短留白和风貌观察冻结，自然声继续。保留原件、旧档设置与声池。",
+        "limits": "两次定向使用原曲末句定位。首轮定向报告未证实暂停位于曲间，保留原报告，以39项复测确认。完整多曲自然接续与实际分项听评继续。"
+      },
+      "latest_mixed_city_spatial_clock_verification": {
+        "evidence": "验证记录/PlayTest/mixed_city_music_journey_20261120/spatial_clock_verified",
+        "native": {"baseline_checks": 15, "baseline_seconds": 75.085, "fixed_checks": 25, "fixed_seconds": 53.699, "baseline_hold_seconds": 16.514811, "baseline_tail_seconds": 16.236037, "fixed_hold_seconds": 6.211735, "fixed_tail_seconds": 6.354930},
+        "regression": {"v1_native_checks": 57, "v1_native_seconds": 106.136, "caption_native_checks": 27, "caption_native_seconds": 22.832},
+        "pcm": {"seconds": 14.837333, "peak": 0.3760681, "clipped_samples": 0},
+        "coverage": "1-11同一签名曲与同一旧城真实庭院。空间包络使用实际播放游标差，跳播重设游标基点，暂停冻结。短掠仍零、归因稳定、六秒归零。旧四轨预备暂停和跳播、持续营造冻结、曲路和百工、撤销、换城撤回、L页原样通过。",
+        "limits": "原始两次定向报告留存。首遍固定测试独立音频线程取样不同步导致一条断言失败，终版对照实际用于混音的游标，再独立核墙钟。历史v1假定围合权重1，当前镜头实测.92355，按本地声部预算更新陈旧断言后全量复测。时代观察、完整长听与正式采用仍待。"
+      },
+      "latest_mixed_city_breath_timing": {
+        "evidence": "验证记录/PlayTest/mixed_city_music_journey_20261120/breath_native",
+        "mixed_city_native": {"checks": 22, "seconds": 46.067, "minimum_breath_seconds": 3.0, "first_wall_seconds": 3.217676, "first_active_seconds": 3.217663, "paused_wall_seconds": 6.701540, "paused_active_seconds": 3.204263},
+        "other_verification": {"free_native": 36, "free_native_seconds": 20.254, "timing_and_era_cpu": 28},
+        "pcm": {"seconds": 12.746667, "peak": 0.0267029, "clipped_samples": 0},
+        "coverage": "曲尾三秒最短留白改用单调时钟，只算未暂停时间。候选准备、换城、停笔与新风貌观察门禁沿用。原127屋实窗用真实最终乐句测试两次自然曲终，第二次L页实际暂停/恢复；自然声继续，既有声池和个人档保持。自由城过正常自动续曲及fixed。",
+        "limits": "定向定位使用歌曲末段定位，完整自然首曲证据见前一子步。旧整段路线7.859秒与此处静置3.218秒分别记录。空间包络时钟与整体听评仍待。"
+      },
+      "latest_legacy_mixed_city_music_journey": {
+        "evidence": "验证记录/PlayTest/mixed_city_music_journey_20261120",
+        "native": {"checks": 37, "seconds": 186.295, "started_with_houses": 127, "saved_houses": 128, "saved_roads": 61, "first": "3-01", "first_duration_seconds": 110.837551, "successor": "4-02", "saved_cursor_seconds": 3.189841, "breath_counter_seconds": 3.066572, "breath_wall_seconds": 7.859356},
+        "regressions": {"free_phonograph": 32, "sequence_cpu": 7, "era_observation_cpu": 26},
+        "pcm": {"seconds": 153.066667, "peak": 0.4338074, "clipped_samples": 0, "digital_zero_windows_20ms": 0},
+        "coverage": "原Schema17四风貌样例无偏好字段导致L启动异常。试听和收藏回放读取旧档空偏好，曲终按现有auto选择；时钟工坊3-01经真实盖房、弯路撤销重做、WASD和昼夕夜后自然曲终，切到已观察现代4-02。真实作品馆收藏、重开、固定游标及混音回放、停止，保持旧城创作政策、作品与个人档字节。",
+        "limits": "实录到自然整曲与收藏重开，主观听评、15分钟长听、正式默认及M84～M86整验仍待。首轮运行错误与一次夹具误读可选声部的日志原样保留。曲尾计数与墙钟差进入下一步。"
+      },
+      "latest_music_ledger_attribution_verification": {
+        "evidence": "验证记录/PlayTest/court_shore_handoff_20261120",
+        "native": {"route_checks": 36, "route_seconds": 62.64, "caption_regression_checks": 27, "caption_regression_seconds": 22.859, "baseline_checks": 14, "baseline_failures": 4},
+        "cpu": {"source_handoff_checks": 17, "geometry_affinity_checks": 35},
+        "pcm": {"seconds": 55.946667, "peak": 0.4081726, "clipped_samples": 0},
+        "coverage": "真实L页按观察来源、实际混入推子与最后仍贡献的历史来源分别显示，标出庭院、池塘与不到1%的尾量。两窗口尺寸有原图。拆除后历史来源、撤销、静音暂停、旧v1与显式v2控制回归；空间源归因不写作者档或收藏字段。",
+        "limits": "首轮原文把非零推子称为正在发声且缺真实来源，4项失败原样留存。数值是混音权重。候选实际混音链录音已核，正式默认与听评仍待。"
+      },
+      "latest_court_shore_handoff_verification": {
+        "evidence": "验证记录/PlayTest/court_shore_handoff_20261120/first",
+        "native": {"checks": 24, "seconds": 61.724, "candidate": "1-11", "court_body": 0.134473, "shore_motion": 0.087984, "return_body": 0.166291, "last_cursor": 54.988},
+        "pcm": {"seconds": 54.965333, "peak": 0.4084778, "clipped_samples": 0},
+        "coverage": "同一隔离作品真实L点播、W/S由无路庭院经空地掠过池岸，退出后完整观察、再回到庭院。水色实际在连看六秒后打开，短掠无流动声部，双方旧来源推子按尾声期限归零。检查同一原生同步流、背景与细节、独立自然水声、场景存档和声池。",
+        "limits": "只验证签名候选与两处实际空间，未改配器、正式默认或主观听评。下一步处理现有L页未列来源、把混音权重写成正在发声的问题。"
+      },
+      "latest_sparse_courtyard_build_verification": {
+        "evidence": "验证记录/PlayTest/sparse_courtyard_build_20261120/focused",
+        "native": {"checks": 24, "seconds": 43.31, "candidate": "1-02", "wide_enclosure": 0.50199, "near_enclosure": 0.897668, "body": [0.0, 0.0, 0.250628, 0.0, 0.250622], "final_cursor_seconds": 39.415874},
+        "pcm": {"seconds": 39.402667, "peak": 0.3981018, "clipped_samples": 0},
+        "coverage": "同一隔离作品L实点同源播放，实际鼠标空地落孤屋，再用一笔16单元围合建独立无路庭院。全景仍只有背景，滚轮和WASD稳定近观才升可选声部，Ctrl+Z退回住宅特征与零声部，Ctrl+Y恢复正当庭院并再次进入。歌曲签名、原有播放器和真实游标单调保持；预显不写作者数据，独立State快照冷读与个人档通过。",
+        "limits": "首轮全景未达到围合0.55进入线，且夹具误将孤屋trait视作庭院成簇；保留首轮报告，最终用真实镜头观察和现有分级。录音确认实际技术链，不更改正式默认或主观接受状态。"
+      },
+      "latest_plant_support_during_roads_verification": {
+        "evidence": "验证记录/PlayTest/mixed_plant_road_history_20261120/plant_support_fixed",
+        "native": {"checks": 28, "baseline_checks": 22, "baseline_failures": 1, "ground_delta_m": 0.0, "redo_input_to_visible_ms": 77.053, "published_generations": [1, 7]},
+        "cpu": {"pending_plants": 28, "vegetation_entrances": 28, "landmark_vegetation": 57},
+        "coverage": "300屋实际树、路和逐笔历史。原树在道路待发布时消失，实际最终地高不变；现非道路输入一致且仅追加新路时，在仍显示的冻结地表保留原待发布植株，遮挡沿用State道路同一距离公式。实际预显与发布网格高度相同，发布时清旧节点。贴路抑制、抬高地表抑制、旧档冷读、换作品及个人档通过。",
+        "limits": "连续可见范围限同一冻结地表上的已接受植株及单纯追加的道路；新种植仍要求完整地表相符，修改已有道路及其他地形按原地表保护处理。实际高程差读取自本条隔离路径，整体性能、美术、听感待整验。"
+      },
+      "latest_mixed_road_plant_history_verification": {
+        "evidence": "验证记录/PlayTest/mixed_plant_road_history_20261120",
+        "native": {"checks": 25, "baseline_checks": 18, "baseline_failures": 2, "redo_input_to_visible_ms": 77.54, "exact_frozen_road_pieces": 3, "published_generations": [1, 7], "discarded_running": 1},
+        "road_mode_regressions": 27,
+        "coverage": "隔离300屋真实种植再自由拖路，切回种植用Ctrl+Z/Y逐笔往返。路面按原笔冻结网格、位姿和GPU草地遮罩恢复，只在同城、同发布代和精确地表来源恢复；最终两类预显退出，路网连通、独立冷读、换作品及个人档通过。三路画法和重叠草遮罩另实窗复核。",
+        "limits": "基线数据已重做但无路面。先行换城夹具在编辑待发布时打开作品，验证失败保留；最终夹具验证真实作品馆先等待发布的规则，随后换城无旧路面。后台整体吞吐、混合编辑中已接受植株的全程可见性、M84～M86整验待。"
+      },
+      "latest_budgeted_history_verification": {
+        "evidence": "验证记录/PlayTest/plant_history_profile_20261120",
+        "native": {"checks": 21, "undo_input_to_visible_ms_before": 2057.609, "redo_input_to_visible_ms_before": 962.984, "undo_input_to_visible_ms": 65.074, "redo_input_to_visible_ms": 71.488, "exact_preview_pieces": 26, "published_generations": [1, 5]},
+        "headless_profile": {"undo_state_ms": 1963.124, "redo_state_ms": 767.082, "undo_paused_counts_ms": 1959.628, "redo_paused_counts_ms": 760.058},
+        "epoch_geometry_cpu_checks": 107,
+        "coverage": "预算模式撤销重做留存正在离开的精确场景输入，Life最新代次合并；同步调用仍按原路径。实际暂时庭院的已消失空间计数、退出前公开存档、独立冷读、发布后的启停和免重复入账与原逻辑等价。冻结300屋真实落笔、切工具取消、逐笔撤销重做和最终植物网格通过。个人档不写入。",
+        "limits": "两次实窗时间都含按键后的两帧，未称后台吞吐提高。首轮实窗探针停在按键前，替换为同作品无窗分段；首轮CPU错误要求发布前可现场恢复经营，改按现有接口的发布后恢复，原始失败日志保留。"
+      },
+      "latest_consecutive_plant_history_verification": {
+        "evidence": "验证记录/PlayTest/consecutive_plant_history_20261119",
+        "native": {"checks": 21, "accepted_plants": 13, "exact_preview_pieces": 26, "previous_redo_visible_plants": 1, "fixed_redo_visible_plants": 13, "published_generations": [1, 5], "discarded_running": 1, "undo_input_to_visible_ms": 2057.609, "redo_input_to_visible_ms": 962.984},
+        "cpu_checks": 18,
+        "coverage": "300屋实窗真实鼠标单株后紧接12花，第三笔未松键切道路取消，只撤未提交笔。Ctrl+Z及切工具后的Ctrl+Y都在待发布期间操作；按已发布地面的旧高补未发布真实预显，对照最终每个mesh、材质和姿势。过期worker撤回、最新发布、原件和个人档校验、独立存读通过。",
+        "limits": "剪去后台等待的预显仍经过目前历史同步路径；两次按键耗时包含各自两帧，不能从本报告区分数据恢复、计数或请求。完整性能与整体Play Test待做。"
+      },
+      "latest_shore_obstacle_bins_verification": {
+        "evidence": "验证记录/PlayTest/plant_latency_current_20261119",
+        "native_300": {"checks": 22, "route": "single olive and 13-flower stroke, real mouse and Ctrl+Z/Y", "shore_ms_before": [422.585, 397.66], "shore_ms_after": [190.023, 198.264], "edit_ms_before": [2278.16, 2206.937], "edit_ms_after": [1994.093, 2033.524], "release_ms_after": [48.253, 68.954], "held_max_frame_ms_after": [20.393, 36.664]},
+        "regressions": {"shore_reference_cpu": 29, "ground_bins_cpu": 232, "nature_cache_samples": 61464, "shore_native": 22},
+        "coverage": "岸簇沿用地表分桶的相交判定，按原顺序提取房屋和门口范围一次。两个实作144块的指纹、顺序、冷算候选、增量重建与旧逻辑精确相等。冻结300屋原生预显与发布、Undo/Redo及旧档；实窗近池/桥岸、池和路编辑、过期撤回和独立冷算保持。",
+        "limits": "单场前后各一轮，余下耗时以Life约1.95/1.99秒为主，未证明连续落笔无阻断。市场窄化试改把耗时移到后续规划，撤回并保存30项等价及慢跑数据。旧实窗夹具的全快照差为harmony_journey，四条旧长轨流对象在编辑后更替，作者几何和12长轨/4短槽节点验证通过。旧失败报告保留。"
+      },
+      "latest_waterside_work_switch_verification": {
+        "evidence": "验证记录/PlayTest/waterside_work_switch_20261119/reopen",
+        "native": {"checks": 31, "seconds": 34.387, "tail_gain_before_switch": 0.0274899977386683, "new_cursor_seconds": 0.0348299331963062, "new_gain": 0.0},
+        "pcm": {"seconds": 27.8826666666667, "peak": 0.302459716796875, "clipped_samples": 0},
+        "coverage": "两件签名卡真实切换至独立State，退出旧尾韵、撤回已备妥的签名续曲，L清旧题名。同一播放器池重启后只取旧岸h1/w1，原作封面、个人档保持。",
+        "limits": "本子步用一次末段定位验证待发布包撤回。初轮夹具误判作品馆复用State，原始报告保留。无需修改制作代码。"
+      },
+      "latest_waterside_observation_verification": {
+        "evidence": "验证记录/PlayTest/waterside_observation_20261119",
+        "native": {"checks": 27, "seconds": 39.932, "quick_observed_seconds": 2.099916, "entry_seconds": 6.058091, "near_motion": 0.090250847, "inland_motion_before": 0.065872229, "inland_motion_after": 0.0, "near_water": 0.009213305, "inland_water": 0.005111198},
+        "cpu": {"affinity_and_contour": 35, "expression_context": 16, "era_fit": 23},
+        "pcm": {"seconds": 33.3866666666667, "peak": 0.302520751953125, "clipped_samples": 0},
+        "full_journey": {"evidence": "验证记录/PlayTest/waterside_observation_20261119/full_journey", "checks": 31, "seconds": 152.388, "original_track_seconds": 137.273469387755, "observed_last_cursor": 137.250244140625, "breath_seconds": 3.016546, "next_track": "3-04 · 同源分层候选", "pcm_seconds": 143.754666666667, "pcm_peak": 0.302032470703125, "clipped_samples": 0},
+        "coverage": "隔离作品卡打开同一两岸续作，L试听已签1-04，以真实W/S走同一路径。近景色彩可保留未使用的权重，全景配比和选曲时代沿用原权重。掠过时同步流水层为零，稳定六秒后淡入；离开时实际推子和历史余韵归零，独立自然水声随镜头回到背景。原作、封面、个人存档和两岸几何保持。",
+        "limits": "旧版实窗同时显示离岸后全城权重复归和长时间残留流水声部，另有测试误把自然底景和池塘来源ID视作零或仅房屋。曲末首轮在WASAPI归零与finished间读到零游标，修正采样重跑自然曲尾；两次原始报告保留。PCM为Master实录，未做主观听评。六条既有远端树链接诊断仍在。"
+      },
+      "latest_waterside_layer_gain_verification": {
+        "evidence": "验证记录/PlayTest/waterside_gain_20261119/flow",
+        "native": {"checks": 25, "seconds": 46.034, "fade_seconds": 11.9873027801514, "gain_start": 0.000500326946211046, "gain_end": 0.0940598525778369, "cap": 0.1, "target": 0.9631315430132, "final_fraction": 0.97660442397688},
+        "pcm": {"seconds": 38.3573333333333, "peak": 0.302703857421875, "clipped_samples": 0},
+        "coverage": "真实作品卡、L试听、WASD进新区、建蒸汽屋、画池再Ctrl+Z/Y。13次逐秒采样的同步推子与合奏增益一致，从刚识别到达目标×声部上限的97.66%，曲目与播放器沿用，个人档与原作保持。",
+        "limits": "技术对照只跨淡入片段，完整137秒自然曲尾见此前组合试玩。Master是整段混音，未单录声部或作主观听评。未改音频生产代码。"
+      },
+      "latest_shop_street_meadow_verification": {
+        "evidence": "验证记录/PlayTest/shop_street_meadow_20261119",
+        "native": {"isolate_checks": 15, "lighting_controls_checks": 21, "production_checks": 19, "production_seconds": 4.623, "clump_gpu_checks": 30, "legacy_normal_checks": 21},
+        "pixels": {"zoom16_before": 230, "zoom16_after": 7, "zoom25_before": 435, "zoom25_after": 9},
+        "coverage": "原生四店分层定位短草，关闭受影与根部遮蔽均不能解除暗点。短草改用引擎默认漫反射，高草共用原叶形和颜色代码并保留旧透光公式。正式实窗9/16/25米及夜景，网格与实例缓冲、作者和个人档保持；30项实际GPU自定义值、避让和撤销通过。",
+        "limits": "像素数据限日景两个静态前景；未量化移动闪烁或整体美术。旧法线对照的归档Shader使用此前3参数草色；隔离副本对齐当前2参数后21项通过，另留初次失败。Dummy读不到实际GPU缓冲，改用GL重验。"
+      },
+      "latest_waterside_dirt_edge_verification": {
+        "evidence": "验证记录/PlayTest/waterside_dirt_edge_20261119",
+        "native": {"same_work_checks": 16, "same_work_seconds": 7.462, "dirt_edit_checks": 16, "dirt_edit_seconds": 9.016, "stone_shore_checks": 77, "stone_shore_seconds": 39.057, "waterside_journey_checks": 27, "waterside_journey_seconds": 18.453},
+        "pixels": {"day_dark_lip_before": 2480, "day_dark_lip_after": 0, "day_lightness_median_change_255": 42.2648, "night_lightness_median_change_255": 0.647},
+        "coverage": "同一临池旧作分层显示暗线来自土路岸基。浅土肩采用少量向上受光，依岸基整体高差减退；大高差与石岸保持垂直受光。实际原图昼夜对照、网格与Jolt面原样、土路侧拾和石路回归均通过。真实画池、接路、续木屋、撤销重做、收藏重开再续建走通，原作与个人档保持。",
+        "limits": "像素数据仅覆盖原机位岸侧测区。首轮类型推断和测试的Jolt子节点路径错误均已修正，旧报告留存。整城美术和主观听评待定。"
+      },
+      "latest_bridge_paving_verification": {
+        "evidence": "验证记录/PlayTest/road_surface_20261119",
+        "native_300": {"checks": 17, "seconds": 42.713542, "cold_load_before_ms": 36011.976, "cold_load_after_ms": 23056.02, "road_geometry_before_ms": 16810.108, "road_geometry_after_ms": 4495.14, "road_publish_ms": 5148.54},
+        "cpu_road_preparation": {"before_ms": 17774.273, "after_ms": 4743.734, "triangles_before": 1471095, "triangles_after": 168396, "shape_checks": 43, "height_samples": 42419, "area_delta_max_m2": 0.000611027, "max_road_p95_height_delta_m": 0.00043},
+        "coverage": "仅有桥道路的已裁切主铺面复用0.40625米网格，并沿用权威高度、材质与岸基碰撞。独立测试旧干路完整准备字节一致；实窗桥头近景、真实Ctrl+Z/Y、旧岸路与路口、路床射线、老桥湿孔和汀步77项，以及桥面9/相邻坡桥72/旧桥岸50项CPU通过。隔离原作和个人档保持。",
+        "limits": "样本新旧高度最大差7.2厘米处新版离权威值0.18毫米，另有孤立点新版误差约3厘米。独立裁切输入确认r7一个旧网格漏样恰在有效足迹内，新版覆盖。两次冷开是本机同一旧作，未测全城帧率。首轮差分脚本全局类名冲突及未判定足迹来源的失败原件保留。"
+      },
+      "latest_music_trial_current_track_verification": {
+        "evidence": "验证记录/PlayTest/music_trial_current_track_20261119",
+        "native": {"checks": 23, "seconds": 17.23, "background_regression_checks": 8, "background_regression_seconds": 4.655},
+        "coverage": "L首屏以当前试听流显示曲名和暂停、静音、留白、播完状态，停止即收起。隔离实窗验证1024×768及1440×900，从1-04留白接3-04后保留候选选择、显示实际正播、沿用同播放器，个人档与原作保持。既有缺曲提示、自然声及高地曲回归通过。",
+        "limits": "焦点验证以近曲尾定位触发真实完成，完整无跳段播放见组合试玩。正式采用与人工听评待定。"
+      },
+      "latest_waterside_music_journey": {
+        "evidence": "验证记录/PlayTest/waterside_music_journey_20261119/first_play",
+        "native": {"checks": 31, "seconds": 152.516, "track_length_seconds": 137.273469387755, "final_cursor_seconds": 137.151565551758, "breath_seconds": 3.016546},
+        "pcm": {"seconds": 143.801179138322, "peak": 0.303253173828125, "clipped_samples": 0},
+        "coverage": "作品馆实际打开已签章临池原作，L手选1-04，WASD去另一处并造蒸汽屋、画池，撤销重做验证合奏贡献；同一旧流播到自然曲尾，稳定跨风貌焦点带来3-04，沿用同播放器并收藏新版本，原作、封面和个人档保持。",
+        "limits": "技术证据使用隔离试听，正式默认与人工听评待定。续曲原图的L首屏仍只显示试听选择的1-04，实际曲名在下方，另步修。"
+      },
+      "latest_bridge_edge_cells_verification": {
+        "evidence": "验证记录/PlayTest/path_edge_cells_20261119",
+        "native_300": {"checks": 33, "seconds": 62.251949, "cold_load_ms": 36011.976, "road_geometry_ms": 16810.108, "soft_edge_ms": 2848.551},
+        "cpu_soft_edge": {"triangles_before": 1585754, "triangles_after": 284215, "before_ms": 12533.063, "after_ms": 2799.3},
+        "other_checks": {"native_shore": 77, "independent_cold_edge_cpu": 45, "footprint_attributes_cpu": 64, "stepping_cpu": 14, "geometry_assertions": 145084},
+        "coverage": "已裁切桥路软缘按约0.4米网格分片，再沿用权威桥坡高度和四段边界距离着色。对照旧脚本、两个长桥原图与复原原图，五个有桥夹具的投影面积差小于0.0001平方米，旧档独立冷建、真实按键Undo/Redo网格以及汀步和旧桥开口通过。个人档、作者的房水地形和播放器池保持。",
+        "limits": "两份较早的整数组对照在同一轮前冻结实现上均已有16处旧差异；未改它们的报告。36.0秒为本机同一冷开样本，非全城帧率结论。Master自然声为技术连续性证据。"
+      },
+      "latest_gallery_large_load_baseline": {
+        "evidence": "验证记录/PlayTest/gallery_300_cold_20261119",
+        "native": {"checks": 7, "seconds": 54.938859, "cold_load_ms": 45736.153, "road_geometry_ms": 26616.516, "soft_edge_ms": 12721.804},
+        "cpu_soft_edge": {"triangles": 1585754, "vertices_ms": 9114.624, "subdivide_ms": 2279.423, "scanline_ms": 262.948},
+        "coverage": "原M86的300屋静听夹具、新隔离目录，整城冷开和静听时钟、收据、播放器池、个人档通过。CPU按生产道路顺序测软路缘，计时代码限验证目录。",
+        "limits": "历史基线只测等待。后续长桥路缘实现、近景开口和撤销对照见最新软路缘验证。"
+      },
+      "latest_roof_birds_night_verification": {
+        "evidence": "验证记录/PlayTest/roof_birds_night_20261119",
+        "native_baseline": {"checks": 9, "failed": 1, "seconds": 7.406},
+        "native_closure": {"checks": 9, "seconds": 7.391},
+        "legacy_light_phase_native_checks": 11,
+        "wildlife_publication_cpu_checks": 16,
+        "coverage": "同一街巷原作冷开夜景，隐藏组装按镜头灯相分配鸟。两只鸟初始落在已有屋顶栖位，白天仍入场飞行。两处原飞影区域的鸟层差分像素190/209降到0/0。旧五字段夕照、夜景灯相联动和PCM播放器身份通过，原作JSON、封面和个人档保持。",
+        "limits": "飞影差分使用初次发布帧，天空和光照仍在过渡；未重做鸟模型或整城夜景评审。"
+      },
+      "latest_waterside_work_journey": {
+        "evidence": "验证记录/PlayTest/waterside_work_journey_20261119/final",
+        "native": {"checks": 27, "seconds": 18.25},
+        "coverage": "实际水岸画具落池、直尺路预览和落笔、木构屋式与吸附连建、Undo/Redo、绕屋接到真实门口；夜景收藏后从作品卡再开并加一间，路网、窗玻璃、灯相和作品父ID正确。原作JSON、封面与个人档保持。",
+        "limits": "平行路未接门的尝试保留。收口当时的夜景飞影见后续屋顶鸟验证；本次没有试听或整体美术验收。"
+      },
+      "latest_gallery_continue_verification": {
+        "evidence": "验证记录/PlayTest/gallery_continue_20261119",
+        "native_baseline": {"checks": 21, "failed": 1, "seconds": 12.242},
+        "native_closure": {"checks": 22, "seconds": 11.88},
+        "native_explicit_branch": {"checks": 41, "seconds": 24.4},
+        "legacy_metadata_cpu": {"checks": 28, "seconds": 0.35},
+        "coverage": "普通作品卡打开原作，自动留存切换前的河湾。真实建屋、Undo/Redo再收藏后，反馈同时标明新版本和保留的原作，表单标明下一版起点，卡片父ID正确。原作JSON、封面和个人档字节相同；显式衍生和外层v1读回通过。",
+        "limits": "本轮改收藏反馈和表单标签；未做整城美术、整体听评或大规模作品馆响应验收。"
+      },
+      "latest_dirt_road_bed_verification": {
+        "evidence": "验证记录/PlayTest/dirt_road_bed_20261119",
+        "native_baseline": {"checks": 9, "seconds": 5.943},
+        "native_closure": {"checks": 20, "seconds": 9.407},
+        "native_paved_and_bridge": {"checks": 77, "seconds": 38.625},
+        "coverage": "同机位路床遮罩相同，2647个正面像素验证白边来自石色路床；改为压实土后，相对铺面亮度中位差白天37.67→-13.86、夜间36.26→-13.85（0～255）。作者与道路网格/碰撞签名相同；实窗直线接路、路床射线、Undo/Redo、冷读、五类石路、旧桥和汀步湿缝通过。",
+        "limits": "保留两次夹具输入错误及首次石路探针过早查异步预览的8项失败。修正探针等待后重验。像素测量只覆盖该池旁路段，未做Forward+或整城美术验收。"
       },
       "latest_shore_sediment_verification": {
         "evidence": "验证记录/PlayTest/shore_sediment_20261119",
@@ -2997,14 +3479,14 @@
         "source": "文档/来源/20261031_Gemini_明暗双线与AI储备_删项摘录.txt",
         "source_sha256": "fc00c8443fc7be72ca53b3cf4e10586fb05bbedd6aa2e5369cf344e124ffe2f9",
         "candidate": "数据/音乐设计候选/Gemini明暗双线_续谱与储备_v1.json",
-        "candidate_sha256": "690484bad268233958989ca506a69bf314e1e259d94375e357f9507bbe6f5196",
+        "candidate_sha256": "becb777bdc523cb8b0b41895b5228eda5c44ed90e2ba144a1490ed97b420a024",
         "adopted": "用户要求明线也入库并最终整合，附暗线续稿。采用自由营造/轻量经营正向成长明线与音乐暗线、渐进储备；65覆盖旧free一律退场目标，以新账期/版本化启停保护旧截止。共有谱支一致，续谱更全；修正cross统计/张力/验证器/DSP/立体声/通用字典误述，原始候选不可运行，不改历史验收。",
         "bright_supplement": {
           "document": "文档/65_明暗双线与AI储备审阅及施工映射.md",
           "source": "文档/来源/20261031_Gemini_明线深审与储备补充_删项摘录.txt",
           "source_sha256": "5e15c951cc11733946590bd0bfc3091599e45f21c78f45384fb482ec05f624aa",
           "candidate": "数据/美术候选/Gemini明线深审_建筑与质感储备_v1.json",
-          "candidate_sha256": "b0d080a56ed32f77ecaec350e52e508573b3dbcb397c471c37c38ab3bbd7c83b",
+          "candidate_sha256": "3d6c47417ab649be980b658f38df8c3e64086dd70b5f3f7c847339c0176d910f",
           "adopted": "用户追加明线补充：四层窗/材质高光/树冠草叶、五维插槽、12原型/6色板合入65第9节；修正品质已有永久升阶、禁改原seed、政策双命名/测试旁路、合批/AO/色板快路100%保证。"
         }
       },
@@ -3138,7 +3620,6 @@
         "critic": "Geometry no P1/P2; test dependency on local-only old snapshot removed and retested",
         "limits": "Initial invalid neighboring probe retained; no arbitrary geometry or whole art acceptance."
       },
-      "latest_timber_entries_verification": {"checks": 39, "failures": 0, "seconds": 10.858, "probe": "tools/check_creation_timber_entries_live.gd", "evidence": "验证记录/PlayTest/timber_entries_20261118/final", "scope": "单排七间木构住宅，日夜灯光、原门位拾取、道路改接、Ctrl+Z、保存后独立冷读；隔离验证。"},
       "latest_cross_district_mix_verification": {
         "evidence": "验证记录/PlayTest/cross_district_music_20261118",
         "mix": {

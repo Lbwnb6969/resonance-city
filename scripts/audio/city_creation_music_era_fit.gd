@@ -24,5 +24,12 @@ static func dominant(totals:Dictionary)->String:
 	for era:String in ERAS:
 		if float(totals.get(era,0.))>maximum:best=era;maximum=totals[era]
 	return best
+static func row_era(row:Dictionary,fit:Dictionary)->String:
+	var reviewed:String=str(fit.get(str(row.get("source_id","")),""))
+	if reviewed in ERAS:return reviewed
+	var declared:String=str(row.get("era",""))
+	if declared=="modern":declared="modern_eco"
+	return declared if declared in ERAS else ""
 static func eligible(rows:Array,fit:Dictionary,era:String)->Array:
-	return rows.filter(func(row):return fit.get(str(row.source_id),"")==era and era in ERAS)
+	if era not in ERAS:return []
+	return rows.filter(func(row):return row_era(row,fit)==era)

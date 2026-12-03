@@ -4,27 +4,40 @@ const Shell=preload("res://scripts/visual/city_creation_recessed_facade.gd")
 const Glass=preload("res://scripts/visual/city_creation_facade_glass.gd")
 const Arch=preload("res://scripts/visual/city_creation_architecture.gd")
 static func build(r,job,frame,wall:Node3D,active:bool)->void:
-	var plan:Dictionary=wall.get_meta("recessed_facade");var stone:Material=Wall.source(job.palette[0].lerp(Color("e7d9b9"),.5),null,"component",Wall.Kind.STONE)
+	var plan:Dictionary=wall.get_meta("recessed_facade");var stone:Material=Wall.component(r,job.palette[0].lerp(Color("e7d9b9"),.5),Wall.Kind.STONE)
+	var timber: Material=Wall.component(r,job.palette[2],Wall.Kind.TIMBER)
+	var slat_material: Material=Wall.component(r,job.palette[2].lightened(.13),Wall.Kind.TIMBER)
 	var glow_panes:Array=[]
 	for index in range(plan.holes.size()):
 		var hole:Dictionary=plan.holes[index];var x:float=hole.x;var radius:float=hole.radius
 		var group:=posmod(hash([job.house.seed,frame.cell.id,wall.rotation.y,index]),3)
 		if plan.door:
 			door(r,wall,job.palette,stone,Glass.material(r,group),active);continue
-		var faces:Array[Vector3]=Arch._extrude(Shell.outline(hole),.012)
-		var pane:MeshInstance3D=r._triangles(wall,faces,Color.WHITE);pane.position.z=-.035;pane.material_override=Glass.material(r,group);pane.name="RecessedArchedGlass";pane.set_meta("creation_roof_window_glass",true)
-		glow_panes.append({"at":Vector3(x,.80,-.022),"size":Vector2(radius*2.,.7),"outline":Shell.outline(hole)})
+		var outline := Shell.outline(hole)
+		var pane_key := ["pane",hole]
+		var glass := Glass.material(r,group)
+		var pane := Shell.install_template(r,wall,pane_key,glass)
+		if pane==null:
+			pane=r._triangles(wall,Arch._extrude(outline,.012),Color.WHITE);pane.material_override=glass
+			Shell.remember_template(r,pane_key,pane.mesh)
+		pane.position.z=-.035;pane.name="RecessedArchedGlass";pane.set_meta("creation_roof_window_glass",true)
+		glow_panes.append({"at":Vector3(x,.80,-.022),"size":Vector2(radius*2.,.7),"outline":outline})
 		for side:float in [-1.,1.]:
 			r._box(wall,Vector3(.07,.43,.10),Vector3(x+side*(radius+.035),.805,.055),stone).name="RecessedStoneJamb"
 			var leaf:=Node3D.new();wall.add_child(leaf);leaf.position=Vector3(x+side*(radius+.08),.815,.075);leaf.rotation.y=side*deg_to_rad(16.);leaf.name="AngledWoodShutter"
-			r._box(leaf,Vector3(.13,.47,.028),Vector3(side*.065,0,0),Wall.component(r,job.palette[2],Wall.Kind.TIMBER))
-			for slat in range(4):r._box(leaf,Vector3(.12,.018,.018),Vector3(side*.065,-.16+slat*.105,.022),Wall.component(r,job.palette[2].lightened(.13),Wall.Kind.TIMBER))
+			r._box(leaf,Vector3(.13,.47,.028),Vector3(side*.065,0,0),timber)
+			for slat in range(4):r._box(leaf,Vector3(.12,.018,.018),Vector3(side*.065,-.16+slat*.105,.022),slat_material)
 		for i in range(12):
-			var a:=PI*i/12.;var b:=PI*(i+1)/12.
-			var polygon:=PackedVector2Array([Vector2(x+cos(a)*radius,.99+sin(a)*radius),Vector2(x+cos(b)*radius,.99+sin(b)*radius),Vector2(x+cos(b)*(radius+.07),.99+sin(b)*(radius+.07)),Vector2(x+cos(a)*(radius+.07),.99+sin(a)*(radius+.07))])
-			var arch:MeshInstance3D=r._triangles(wall,Arch._extrude(polygon,.10),stone.albedo_color);arch.position.z=.055;arch.material_override=stone;arch.name="RecessedArchVoussoir"
+			var arch_key := ["voussoir",x,radius,i]
+			var arch := Shell.install_template(r,wall,arch_key,stone)
+			if arch == null:
+				var a:=PI*i/12.;var b:=PI*(i+1)/12.
+				var polygon:=PackedVector2Array([Vector2(x+cos(a)*radius,.99+sin(a)*radius),Vector2(x+cos(b)*radius,.99+sin(b)*radius),Vector2(x+cos(b)*(radius+.07),.99+sin(b)*(radius+.07)),Vector2(x+cos(a)*(radius+.07),.99+sin(a)*(radius+.07))])
+				arch=r._triangles(wall,Arch._extrude(polygon,.10),stone.albedo_color);arch.material_override=stone
+				Shell.remember_template(r,arch_key,arch.mesh)
+			arch.position.z=.055;arch.name="RecessedArchVoussoir"
 		r._box(wall,Vector3(radius*2.+.20,.085,.24),Vector3(x,.565,.025),stone).name="RecessedStoneSill"
-		r._box(wall,Vector3(.025,.40,.035),Vector3(x,.80,-.005),Wall.component(r,job.palette[2],Wall.Kind.TIMBER)).name="RecessedWoodMullion"
+		r._box(wall,Vector3(.025,.40,.035),Vector3(x,.80,-.005),timber).name="RecessedWoodMullion"
 	wall.set_meta("ancient_openings",true)
 	if not glow_panes.is_empty():
 		var recorded:Array=job.root.get_meta("ancient_window_panes",[])

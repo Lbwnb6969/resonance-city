@@ -1,0 +1,77 @@
+{
+  "schema": "scene_music_candidate_recipe_v1",
+  "batch": "第二版本",
+  "curation": "res://数据/音乐资产/制作批次/scene_music_20261120_v1/curation.json",
+  "curation_sha256": "fa96986eecb23c7e5bf26f7c8650993768fe8cd7cecc799ae9436b74f0858f0c",
+  "parent_catalog": "res://数据/音乐资产/游戏音乐包/20261108_continuous_background_v2/catalog.json",
+  "parent_catalog_sha256": "89741687a1e155f9c2a0fdbc735039ebf77ef441f8b925eb6ad06eec8050ae5b",
+  "output": "res://数据/音乐资产/游戏音乐包/20261120_scene_v2",
+  "listening_approved": false,
+  "songs": [
+    {
+      "source_id": "c3ba52bf8a23e6378f953151d4aa5557d0ceb4c9f96a86e6291b58a31b536085",
+      "folder": "first_home",
+      "name": "初屋微光",
+      "era": "pastoral",
+      "scene": "first_home",
+      "mode": "sparse_candidate",
+      "group": "coarse_six",
+      "background_slots": [
+        "guitar"
+      ],
+      "voices": []
+    },
+    {
+      "source_id": "2d980ff4ab4de14c5dd7adf7fe860481a57762494c624336f7822e44e7a59bd8",
+      "folder": "meadow",
+      "name": "草坡午憩",
+      "era": "pastoral",
+      "scene": "meadow",
+      "mode": "sparse_candidate",
+      "group": "coarse_six",
+      "background_slots": [
+        "guitar",
+        "piano"
+      ],
+      "voices": []
+    },
+    {
+      "source_id": "e759c6873b8fca6499fad0b3d6b8f17703c83344e52a99a4f3e6718ea56eeabe",
+      "folder": "river",
+      "name": "河湾缓流",
+      "era": "pastoral",
+      "scene": "river",
+      "mode": "sparse_candidate",
+      "group": "coarse_six",
+      "background_slots": [
+        "guitar",
+        "bass"
+      ],
+      "voices": [
+        {
+          "id": "motion",
+          "role": "motion",
+          "layer": 4,
+          "cap": 0.35,
+          "control": "flow",
+          "slots": [
+            "piano"
+          ]
+        }
+      ]
+    },
+    {
+      "source_id": "b0c2a7377f08e06f5c7f4ad50e9c712c96df8a363173d3874e90b83341b79f5e",
+      "folder": "sun_shower",
+      "name": "雨歇屋檐",
+      "era": "pastoral",
+      "scene": "sun_shower",
+      "mode": "sparse_candidate",
+      "group": "coarse_six",
+      "background_slots": [
+        "other"
+      ],
+      "voices": []
+    }
+  ]
+}

@@ -380,6 +380,7 @@ func _static_batch(parent: Node3D, records: Dictionary) -> void:
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	parent.add_child(instance)
+	preload("res://scripts/visual/city_creation_linen_canopy_craft.gd").drape_craft_pergolas(parent,records.get("pergola",[]))
 
 func _mesh(kind: String) -> ArrayMesh:
 	if meshes.has(kind): return meshes[kind]

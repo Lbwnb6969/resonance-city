@@ -2,6 +2,13 @@ class_name CityCreationLife
 extends Node3D
 const EconomyPause=preload("res://scripts/world/city_creation_economy_pause.gd")
 const Frame=preload("res://scripts/world/city_creation_house_frame.gd")
+const IdleWalk=preload("res://scripts/world/city_creation_idle_walk.gd")
+const BalconyVisits=preload("res://scripts/world/city_creation_balcony_visits.gd")
+const BenchVisits=preload("res://scripts/world/city_creation_bench_visits.gd")
+const SoloListeners=preload("res://scripts/world/city_creation_solo_listeners.gd")
+const TraditionRules=preload("res://scripts/world/city_creation_tradition_rules.gd")
+const ConcertClock=preload("res://scripts/world/city_creation_concert_clock.gd")
+const CitizenProps=preload("res://scripts/visual/city_creation_citizen_props.gd")
 ## Small, purposeful daily trips on the real continuous street graph.
 const UNIT := 1.8
 const CitizenMotion=preload("res://scripts/world/city_creation_citizen_motion.gd")
@@ -77,6 +84,9 @@ const CONCERT_DURATION := 24.0
 var _concert: Dictionary = {}
 const ConductorParade=preload("res://scripts/world/city_creation_conductor_parade.gd")
 var conductor_parade:=ConductorParade.new()
+var social: RefCounted = preload("res://scripts/world/city_creation_citizen_social.gd").new()
+var _social_meta_state_id := -1
+var _social_meta_version := -1
 var _finale:Dictionary={}
 var _relay: Dictionary = {}
 var _resonance_signature: Array = []
@@ -93,7 +103,8 @@ var _route_cache_entries := 0
 const NETWORK_BIN_SIZE := 2.0
 const ROUTE_CACHE_LIMIT := 1024
 var _network: RefCounted = Network.new()
-var _budget_thread: Thread
+var _budget_task_id := -1
+var _budget_holder: Dictionary = {}
 var _budget_request: Dictionary = {}
 var _budget_generation := 0
 var _budget_running_generation := -1
@@ -186,6 +197,95 @@ func set_budget_hold(held: bool) -> void:
 	if not held and not budget_sync_pending() and _budget_delta > 0.0:
 		_process(0.0)
 
+func prepare_compiler_input(target_generation: int, cow_snapshot: Dictionary, ticket: RefCounted) -> Dictionary:
+	_planning_walking_pending = true
+	flush_citizens()
+	flush_workers()
+	budget_prepare_ms = 0.0
+	budget_commit_ms = 0.0
+	if _budget_ticket != null:
+		_budget_ticket.cancel()
+	_budget_ticket = ticket
+	_budget_generation = target_generation
+	_budget_ready_network = null
+	var actors: Array[Dictionary] = []
+	var actor_routes: Array = []
+	for resident: Dictionary in residents:
+		var pt: Vector3 = resident.node.position
+		if not bool(resident.get("paused", false)):
+			actors.append({"point": pt, "targets": [str(resident.home_id), str(resident.destination_id)]})
+			var route: Array = resident.get("route", [])
+			var idx := clampi(int(resident.get("index", 0)), 0, route.size())
+			actor_routes.append([pt, route.slice(idx) if idx < route.size() else []])
+		else:
+			actor_routes.append([pt, []])
+	for worker: Dictionary in bakery.workers:
+		var pt: Vector3 = worker.node.position
+		actors.append({"point": pt, "targets": [str(worker.home_id), str(worker.bakery_id)]})
+		var route: Array = worker.get("route", [])
+		var idx := clampi(int(worker.get("index", 0)), 0, route.size())
+		actor_routes.append([pt, route.slice(idx) if idx < route.size() else []])
+	for worker: Dictionary in workshop.workers:
+		var pt: Vector3 = worker.node.position
+		actors.append({"point": pt, "targets": [str(worker.home_id), str(worker.workshop_id), str(worker.target_id)]})
+		var route: Array = worker.get("route", [])
+		var idx := clampi(int(worker.get("index", 0)), 0, route.size())
+		actor_routes.append([pt, route.slice(idx) if idx < route.size() else []])
+	var snapshot := {
+		"revision": int(state.revision),
+		"houses": cow_snapshot.houses,
+		"roads": cow_snapshot.roads,
+		"waters": cow_snapshot.waters,
+		"districts": state.districts.duplicate(false),
+		"terrain_strokes": cow_snapshot.terrain,
+		"plants": cow_snapshot.plants,
+		"placed_landmarks": cow_snapshot.landmarks,
+		"plaza_loops": state.plaza_loops.duplicate(false),
+		"terrain_policy": state.terrain_policy,
+		"creative_settings": state.creative_settings.duplicate(true),
+		"biome_seed": state.biome_seed.duplicate(),
+		"musical_links": state.musical_links.duplicate(false),
+		"era_modifiers": state.era_modifiers.duplicate(),
+		"harmony_journey": state.harmony_journey.duplicate(true),
+		"cozy_progression": state.cozy_progression.duplicate(true),
+		"cafe_layouts": cafe.layouts.duplicate(true),
+		"cafe_context": cafe.layout_api.snapshot_plans_only(state),
+		"network_reuse": preload("res://scripts/visual/city_creation_local_service_cache.gd").network_seed(_network),
+		"expression_geometry_needed": preload("res://scripts/audio/city_creation_expression_geometry.gd").needed(state),
+		"paused_counter_sources": preload("res://scripts/world/city_creation_paused_counter_history.gd").capture(state),
+		"frontage_seed": preload("res://scripts/visual/city_creation_prepared_frontages.gd").history_seed(state),
+		"lane_seed": preload("res://scripts/world/city_creation_lane_prepared.gd").history_seed(state),
+		"waterfront_seed": preload("res://scripts/world/city_creation_waterfront_contract.gd").history_seed(state),
+		"preparation_ticket": ticket,
+	}
+	var resident_stops: Dictionary = {}
+	for resident: Dictionary in residents:
+		resident_stops[str(resident.home_id)] = resident.stops.duplicate()
+	snapshot["resident_stops"] = resident_stops
+	_budget_request = {
+		"generation": _budget_generation,
+		"revision": state.revision,
+		"signature": [],
+		"snapshot": snapshot,
+		"prior": connected_houses.duplicate(),
+		"actors": actors,
+		"actor_routes": actor_routes,
+		"compiled": true,
+	}
+	_budget_started_usec = Time.get_ticks_usec()
+	return _budget_request
+
+
+func adopt_compiled_network(compiled: RefCounted) -> void:
+	if _budget_request.is_empty() or int(_budget_request.generation) != int(compiled.generation):
+		return
+	if compiled.network == null or compiled.cancelled:
+		return
+	_budget_request["signature"] = compiled.life_signature
+	budget_prepare_ms = float(Time.get_ticks_usec() - _budget_started_usec) / 1000.0
+	_budget_ready_network = compiled.network
+
+
 func begin_budget_sync() -> bool:
 	_planning_walking_pending=true
 	flush_citizens()
@@ -210,26 +310,23 @@ func begin_budget_sync() -> bool:
 		actors.append({"point":worker.node.position,"targets":[str(worker.home_id),str(worker.bakery_id)]})
 	for worker: Dictionary in workshop.workers:
 		actors.append({"point":worker.node.position,"targets":[str(worker.home_id),str(worker.workshop_id),str(worker.target_id)]})
-	# Capture an independent incremental seed on the owning thread. Packed
-	# grids are COW; history/region dictionaries are copied by copy_cache_from.
-	# A queued request never reads the live State from its worker thread.
 	var terrain_seed := Terrain.new()
 	terrain_seed.copy_cache_from(state._ground_terrain)
 	var protection_seed := TerrainProtection.new()
 	protection_seed.copy_cache_from(state._terrain_protection)
 	var road_seed:=RoadHeights.new();road_seed.copy_cache_from(state._road_heights)
 	_budget_request = {"generation":_budget_generation,"revision":state.revision,"signature":signature,
-		"snapshot":{"houses":state.houses.duplicate(true),"roads":state.roads.duplicate(true),"waters":state.waters.duplicate(true),"districts":state.districts.duplicate(true),"terrain_strokes":state.terrain_strokes.duplicate(true),"ground_cache":terrain_seed,"protection_cache":protection_seed,"road_height_cache":road_seed},
+		"snapshot":{"revision":state.revision,"houses":state.houses.duplicate(false),"roads":state.roads.duplicate(false),"waters":state.waters.duplicate(false),"districts":state.districts.duplicate(false),"terrain_strokes":state.terrain_strokes.duplicate(false),"ground_cache":terrain_seed,"protection_cache":protection_seed,"road_height_cache":road_seed},
 		"prior":connected_houses.duplicate(),"actors":actors}
 	_budget_request.snapshot["cafe_layouts"]=cafe.layouts.duplicate(true)
 	_budget_request.snapshot["terrain_policy"]=state.terrain_policy;_budget_request.snapshot["creative_settings"]=state.creative_settings.duplicate(true)
-	_budget_request.snapshot["cafe_context"]=cafe.layout_api.snapshot_city(state)
+	_budget_request.snapshot["cafe_context"]=cafe.layout_api.snapshot_plans_only(state)
 	_budget_request.snapshot["network_reuse"]=preload("res://scripts/visual/city_creation_local_service_cache.gd").network_seed(_network)
 	_budget_request.snapshot["biome_seed"]=state.biome_seed.duplicate()
-	_budget_request.snapshot["musical_links"]=state.musical_links.duplicate(true)
+	_budget_request.snapshot["musical_links"]=state.musical_links.duplicate(false)
 	_budget_request.snapshot["era_modifiers"]=state.era_modifiers.duplicate()
 	_budget_request.snapshot["harmony_journey"]=state.harmony_journey.duplicate(true)
-	_budget_request.snapshot.merge({"plaza_loops":state.plaza_loops.duplicate(true),"plants":state.plants.duplicate(true),"cozy_progression":state.cozy_progression.duplicate(true),"placed_landmarks":state.placed_landmarks.duplicate(true)})
+	_budget_request.snapshot.merge({"plaza_loops":state.plaza_loops.duplicate(false),"plants":state.plants.duplicate(false),"cozy_progression":state.cozy_progression.duplicate(true),"placed_landmarks":state.placed_landmarks.duplicate(false)})
 	_budget_request.snapshot["expression_geometry_needed"]=preload("res://scripts/audio/city_creation_expression_geometry.gd").needed(state)
 	_budget_request.snapshot["paused_counter_sources"]=preload("res://scripts/world/city_creation_paused_counter_history.gd").capture(state)
 	var court_seed=state._courtyards.get_script().new();court_seed.copy_cache_from(_network.state._courtyards if _network!=null and _network.state!=null else state._courtyards);_budget_request.snapshot["courtyard_cache"]=court_seed
@@ -240,16 +337,19 @@ func begin_budget_sync() -> bool:
 	for resident:Dictionary in residents:resident_stops[str(resident.home_id)]=resident.stops.duplicate()
 	_budget_request.snapshot["resident_stops"]=resident_stops
 	_budget_started_usec = Time.get_ticks_usec()
-	if _budget_thread == null: _start_budget_worker()
+	if _budget_task_id < 0: _start_budget_worker()
 	return true
+
+static func _run_budget_network(network: RefCounted, snapshot: Dictionary, prior: Dictionary, actors: Array[Dictionary], holder: Dictionary) -> void:
+	holder["network"] = network.prepare(snapshot, prior, actors)
 
 func _start_budget_worker() -> void:
 	_budget_running_generation = int(_budget_request.generation)
 	var network := Network.new()
 	_budget_worker = network
-	_budget_thread = Thread.new()
-	# Callable owns only the isolated RefCounted network and copied values.
-	_budget_thread.start(network.prepare.bind(_budget_request.snapshot,_budget_request.prior,_budget_request.actors))
+	_budget_holder = {}
+	# Callable owns only the isolated RefCounted network and COW values on WorkerThreadPool.
+	_budget_task_id = WorkerThreadPool.add_task(_run_budget_network.bind(network, _budget_request.snapshot, _budget_request.prior, _budget_request.actors, _budget_holder), true, "CityLifeNetwork")
 
 func budget_sync_pending() -> bool:
 	return not _budget_request.is_empty()
@@ -257,14 +357,18 @@ func budget_sync_pending() -> bool:
 func poll_budget_sync(commit: bool = true) -> bool:
 	if _budget_ready_network != null:
 		return commit_budget_sync() if commit else true
-	if _budget_thread == null: return not budget_sync_pending()
-	if _budget_thread.is_alive(): return false if budget_sync_pending() else true
-	var prepared: RefCounted = _budget_thread.wait_to_finish()
-	_budget_thread = null
+	if _budget_request.get("compiled", false):
+		return false
+	if _budget_task_id < 0: return not budget_sync_pending()
+	if not WorkerThreadPool.is_task_completed(_budget_task_id): return false if budget_sync_pending() else true
+	WorkerThreadPool.wait_for_task_completion(_budget_task_id)
+	_budget_task_id = -1
+	var prepared: RefCounted = _budget_holder.get("network")
+	_budget_holder = {}
 	_budget_worker = null
 	if not budget_sync_pending(): return true
 	if _budget_running_generation != int(_budget_request.generation):
-		if prepared.prepare_stats.get("cancelled",false):budget_cancelled_jobs+=1
+		if prepared != null and prepared.prepare_stats.get("cancelled",false):budget_cancelled_jobs+=1
 		_start_budget_worker()
 		return false
 	if int(_budget_request.revision) != state.revision or _budget_request.signature != _signature():
@@ -305,7 +409,7 @@ func commit_budget_sync() -> bool:
 	_position_cache_stats={"exact_hits":0,"planar_hits":0,"street_misses":0,"exterior_hits":0,"exterior_misses":0,"street_miss_ms":0.0,"exterior_miss_ms":0.0}
 	_network.route_cache_stats={"hits":0,"misses":0,"invalid":0}
 	_network.route_counting=true
-	_sync_people()
+	_sync_people(_network.prepared_civic, _network.state.get_meta("prepared_frontages", {}))
 	_network.route_counting=false
 	budget_commit_stats.merge({"network_adopt_ms":adopted_ms,"travel_adopt_ms":travel_adopt_ms,"travel_changed":travel_changed,"travel_prepare_worker_ms":travel_worker_ms},true)
 	budget_commit_stats["position_cache"]=_position_cache_stats.duplicate()
@@ -321,18 +425,20 @@ func cancel_budget_sync() -> void:
 	_budget_request = {}
 	_budget_ready_network = null
 	# A superseded worker finishes privately; the next poll joins only after
-	# completion. At most one Thread and one latest request exist at any time.
-	if _budget_thread != null and not _budget_thread.is_alive():
-		_budget_thread.wait_to_finish()
-		_budget_thread = null
+	# completion. At most one pool task and one latest request exist at any time.
+	if _budget_task_id >= 0 and WorkerThreadPool.is_task_completed(_budget_task_id):
+		WorkerThreadPool.wait_for_task_completion(_budget_task_id)
+		_budget_task_id = -1
+		_budget_holder = {}
 		_budget_worker = null
 
 func _exit_tree() -> void:
 	quiet_walk.clear()
 	if _budget_ticket!=null:_budget_ticket.cancel()
-	if _budget_thread != null:
-		_budget_thread.wait_to_finish()
-		_budget_thread = null
+	if _budget_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_budget_task_id)
+		_budget_task_id = -1
+		_budget_holder = {}
 		_budget_worker = null
 
 func setup(city: RefCounted, defer_sync:bool=false) -> void:
@@ -357,7 +463,7 @@ func setup(city: RefCounted, defer_sync:bool=false) -> void:
 	state = city
 	EconomyPause.bind(self,city)
 	if fresh:
-		site_wishes=State.WishFulfilment.new(self)
+		site_wishes=State.WishFulfilment.new(self, defer_sync)
 		_quality_inputs=null;_quality_cursor=-1
 		tram=Tram.new(self)
 		travel = Travel.new()
@@ -371,6 +477,8 @@ func setup(city: RefCounted, defer_sync:bool=false) -> void:
 	if fresh:finish_initial_setup()
 
 func finish_initial_setup()->void:
+	if site_wishes != null and site_wishes.observed_revision < 0 and not state.CreationPolicy.is_free(state):
+		site_wishes.observe(true)
 	var saved:Variant=state.get("journey_checkpoint")
 	if saved is Dictionary:restore_checkpoint(saved)
 	workshop.refund_orphans=true
@@ -440,6 +548,18 @@ func _tick_life(delta: float) -> void:
 	state.advance_matinee_rest(delta)
 	time += delta
 	greetings.update(time)
+	var host_music: Node = get_parent().get("music") if get_parent() != null and get_parent().get("music") is Node else null
+	social.tick(self, delta, host_music)
+	if state != null:
+		var sid := state.get_instance_id()
+		var social_sum: Dictionary = social.summary(time)
+		if _social_meta_state_id != sid:
+			_social_meta_state_id = sid
+			_social_meta_version = -1
+			state.set_meta("citizen_social", social)
+		if _social_meta_version != int(social.summary_version):
+			_social_meta_version = int(social.summary_version)
+			state.set_meta("citizen_social_summary", social_sum)
 	if profile_tick:tick_profile.production=Time.get_ticks_usec()-sampled;sampled=Time.get_ticks_usec()
 	_update_citizen_lod(delta)
 	var has_trams:bool=not tram.cars.is_empty()
@@ -456,7 +576,7 @@ func _tick_life(delta: float) -> void:
 	cafe.tick(delta)
 	if already_playing and str(_concert.get("phase", "idle")) == "playing":
 		var until_finish := CONCERT_DURATION - float(_concert.elapsed)
-		_concert.elapsed = preload("res://scripts/world/city_creation_concert_clock.gd").elapsed(self,delta)
+		_concert.elapsed = ConcertClock.elapsed(self,delta)
 		if float(_concert.elapsed) >= CONCERT_DURATION: _end_concert(true, maxf(0.0, delta - until_finish))
 	elif str(_concert.get("phase", "idle")) == "gathering":
 		if not _budget_catching_up and int(concert_status().arrived) == int(concert_status().invited) and (not concert_start_gate.is_valid() or bool(concert_start_gate.call())):
@@ -466,14 +586,14 @@ func _tick_life(delta: float) -> void:
 	# Old held time must never be spent inside that new twenty-four seconds.
 	if not _budget_catching_up: matinee.tick(delta)
 	conductor_parade.update(self)
-	preload("res://scripts/visual/city_creation_citizen_props.gd").update(self)
+	CitizenProps.update(self)
 	if profile_tick:tick_profile.tail=Time.get_ticks_usec()-sampled
 
 func _tick_citizen(resident: Dictionary,delta: float,base_walk_step: float,has_trams: bool)->void:
-	if preload("res://scripts/world/city_creation_idle_walk.gd").tick(self,resident,delta):return
-	if preload("res://scripts/world/city_creation_balcony_visits.gd").tick(self,resident,delta):return
-	if preload("res://scripts/world/city_creation_bench_visits.gd").tick(self,resident,delta):return
-	if preload("res://scripts/world/city_creation_solo_listeners.gd").tick(self,resident,delta):return
+	if IdleWalk.tick(self,resident,delta):return
+	if BalconyVisits.tick(self,resident,delta):return
+	if BenchVisits.tick(self,resident,delta):return
+	if SoloListeners.tick(self,resident,delta):return
 	if conductor_parade.owns(self,resident):return
 	if time<float(resident.get("greeting_until",-1.)):return
 	if resident.has("cafe_visit"): return
@@ -491,7 +611,7 @@ func _tick_citizen(resident: Dictionary,delta: float,base_walk_step: float,has_t
 		else:motion.defer(self,speed)
 		citizen_lod_stats.scheduled_steps+=1
 		return
-	var walk_step: float=state.ScoreModifiers.walking(state,str(resident.home_id))*base_walk_step*preload("res://scripts/world/city_creation_tradition_rules.gd").bridge_walk(state,resident.node.position,travel)*(1.08 if state.level_tier(str(resident.home_id))>=2 else 1.0)*float(resident.get("planning_walking_mult",1.))
+	var walk_step: float=state.ScoreModifiers.walking(state,str(resident.home_id))*base_walk_step*TraditionRules.bridge_walk(state,resident.node.position,travel)*(1.08 if state.level_tier(str(resident.home_id))>=2 else 1.0)*float(resident.get("planning_walking_mult",1.))
 	if has_trams:
 		var ticket: Dictionary=tram.tickets.get(str(resident.home_id),{})
 		var status: String=str(ticket.get("state",""))
@@ -585,29 +705,38 @@ func _tick_citizen(resident: Dictionary,delta: float,base_walk_step: float,has_t
 	body.position.y = sin(time * 9.0 + float(resident.phase)) * 0.025
 
 func _signature() -> Array:
-	var result: Array = [preload("res://scripts/world/city_creation_bridge_plan.gd").era_signature(state),state.era_modifiers.duplicate(),state.harmony_journey.get("traditions",[]).duplicate(),state.musical_links.duplicate(true),state.plants.duplicate(true),state.placed_landmarks.duplicate(true),state.creative_settings.duplicate(true)]
-	result.append([state.terrain_policy,preload("res://scripts/world/city_creation_stair_keys.gd").minimum_rise(state)])
-	result.append(preload("res://scripts/world/city_creation_plaza_pergola.gd").signature(state))
-	if state.houses.any(func(h):return h.get("architecture","")=="cantilever_tea_deck"):result.append(preload("res://scripts/world/city_creation_tea_deck_plan.gd").all(state).duplicate(true))
-	if "arcade_market" in state.era_modifiers:
-		for house:Dictionary in state.houses:result.append([house.id,str(house.get("style","classic")),state.house_era(house),house.cells.duplicate(true)])
+	var actor_routes: Array = []
+	var actors: Array = residents.duplicate()
+	if bakery!=null: actors.append_array(bakery.workers)
+	if workshop!=null: actors.append_array(workshop.workers)
+	for actor: Dictionary in actors:
+		var pt: Vector3 = actor.node.position
+		var route: Array = actor.get("route", [])
+		var idx := clampi(int(actor.get("index", 0)), 0, route.size())
+		actor_routes.append([pt, route.slice(idx) if idx < route.size() else []])
+	return compute_signature_for(state, cafe.layouts if cafe != null else {}, actor_routes)
+
+static func compute_signature_for(city: RefCounted, cafe_layouts: Dictionary, actor_routes: Array) -> Array:
+	var result: Array = [preload("res://scripts/world/city_creation_bridge_plan.gd").era_signature(city),city.era_modifiers.duplicate(),city.harmony_journey.get("traditions",[]).duplicate(),city.musical_links.duplicate(true),city.plants.duplicate(true),city.placed_landmarks.duplicate(true),city.creative_settings.duplicate(true)]
+	result.append([city.terrain_policy,preload("res://scripts/world/city_creation_stair_keys.gd").minimum_rise(city)])
+	result.append(preload("res://scripts/world/city_creation_plaza_pergola.gd").signature(city))
+	if city.houses.any(func(h):return h.get("architecture","")=="cantilever_tea_deck"):result.append(preload("res://scripts/world/city_creation_tea_deck_plan.gd").all(city).duplicate(true))
+	if "arcade_market" in city.era_modifiers:
+		for house:Dictionary in city.houses:result.append([house.id,str(house.get("style","classic")),city.house_era(house),house.cells.duplicate(true)])
 	# Only finite-support edits which can change walking or an activity need
 	# a new network. These are analytic AABBs: never prepare the height field
 	# on the main thread merely to decide whether preparation is necessary.
 	var regions: Array[Rect2] = []
-	for road: Dictionary in state.roads:
+	for road: Dictionary in city.roads:
 		for index in range(1,road.points.size()):
 			var a := Vector2(float(road.points[index-1][0]),float(road.points[index-1][1]))
 			var b := Vector2(float(road.points[index][0]),float(road.points[index][1]))
-			# Includes raw samples, .35m smoothing, bridge approaches, 2.4m
-			# door anchors, protection transitions and grid interpolation.
 			regions.append(Rect2(a,Vector2.ZERO).expand(b).grow(float(road.width)*0.5+4.0))
-	for house: Dictionary in state.houses:
+	for house: Dictionary in city.houses:
 		var bounds := Rect2()
 		var first := true
 		for cell: Dictionary in house.cells:
 			if int(cell.level)!=0: continue
-			var at := Vector2(float(house.origin[0])+int(cell.x)*1.8,float(house.origin[1])+int(cell.z)*1.8)
 			var footprint:Rect2=Frame.bounds(Frame.footprint(house,cell))
 			bounds=footprint if first else bounds.merge(footprint)
 			first=false
@@ -615,22 +744,16 @@ func _signature() -> Array:
 			var role := str(house.get("role","residential"))
 			var reach := 10.5 if role=="garden_cafe" else (8.0 if role in ["venue","symphony_hall"] else 3.5)
 			regions.append(bounds.grow(reach))
-	# Published courtyards and tea approaches may lie inside a wide room ring.
-	for court: Dictionary in state._courtyard_plans_cache: regions.append(Rect2(court.bounds).grow(1.7))
-	if cafe!=null:
-		for plan: Dictionary in cafe.layouts.values():
-			if plan.is_empty(): continue
-			regions.append(Rect2(Vector2(plan.entrance),Vector2.ZERO).expand(Vector2(plan.center)).grow(4.2))
-	var actors: Array = residents.duplicate()
-	if bakery!=null: actors.append_array(bakery.workers)
-	if workshop!=null: actors.append_array(workshop.workers)
-	for actor: Dictionary in actors:
-		var point: Vector3 = actor.node.position
+	for court: Dictionary in city._courtyard_plans_cache: regions.append(Rect2(court.bounds).grow(1.7))
+	for plan: Dictionary in cafe_layouts.values():
+		if plan.is_empty(): continue
+		regions.append(Rect2(Vector2(plan.entrance),Vector2.ZERO).expand(Vector2(plan.center)).grow(4.2))
+	for row: Array in actor_routes:
+		var point: Vector3 = row[0]
 		var previous := Vector2(point.x,point.z)
 		regions.append(Rect2(previous,Vector2.ZERO).grow(1.5))
-		var route: Array = actor.get("route",[])
-		for index in range(clampi(int(actor.get("index",0)),0,route.size()),route.size()):
-			var next := Vector2(route[index].x,route[index].z)
+		for step: Vector3 in row[1]:
+			var next := Vector2(step.x,step.z)
 			regions.append(Rect2(previous,Vector2.ZERO).expand(next).grow(1.5))
 			previous=next
 	var affects := func(row: Dictionary, reach: float) -> bool:
@@ -641,24 +764,20 @@ func _signature() -> Array:
 			if region.intersects(bounds,true): return true
 		return false
 	var terrain: Array = []
-	for stroke: Dictionary in state.terrain_strokes:
+	for stroke: Dictionary in city.terrain_strokes:
 		if affects.call(stroke,float(stroke.radius)+0.5): terrain.append(stroke.duplicate(true))
 	result.append(terrain)
-	for road: Dictionary in state.roads:
+	for road: Dictionary in city.roads:
 		result.append([road.points.duplicate(true), float(road.width),str(road.get("style","path")),road.get("roundabouts",[]).duplicate(true)])
-	# Water geometry changes bridge elevations even when roads and entrances
-	# are untouched. Names, IDs and vegetation never invalidate a journey.
-	for water: Dictionary in state.waters:
-		# Same 3.8m bank/hill halo as Terrain, plus one .5m grid neighbour.
+	for water: Dictionary in city.waters:
 		if affects.call(water,float(water.width)*0.5+4.3):
 			result.append([str(water.kind), water.points.duplicate(true), float(water.width)])
-	for house: Dictionary in state.houses:
+	for house: Dictionary in city.houses:
 		var entrances: Array = []
 		for cell: Dictionary in house.cells:
 			if int(cell.level) == 0:
-				# A terrace can cover a neighboring door even without adding a room.
 				entrances.append([int(cell.x), int(cell.z),str(cell.kind)])
-		result.append([str(house.id), house.origin.duplicate(), str(house.get("role", "residential")),house.get("food_kind",""),float(house.get("base_y",0.0)), entrances,Frame.yaw(house),Frame.Hinge.key(house)])
+		result.append([str(house.id), house.origin.duplicate(), str(house.get("role", "residential")),house.get("food_kind",""),float(house.get("base_y",0.0)), entrances,Frame.yaw(house),Frame.Hinge.key(house),house.get("custom_doors",[]).duplicate(true)])
 	return result
 
 func _sync() -> void:
@@ -677,13 +796,16 @@ func _sync() -> void:
 	_build_graph()
 	_sync_people()
 
-func _sync_people() -> void:
+func _sync_people(prepared_civic:Variant=null, prepared_doors:Dictionary={}) -> void:
 	_visual_lod_cursor=0
 	var started := Time.get_ticks_usec()
 	tram.sync()
+	var tram_done := Time.get_ticks_usec()
 	travel.sync(state)
-	var travel_sync_ms := float(Time.get_ticks_usec()-started)/1000.0
-	started=Time.get_ticks_usec()
+	var travel_done := Time.get_ticks_usec()
+	var travel_sync_ms := float(travel_done-started)/1000.0
+	var tram_sync_ms := float(tram_done-started)/1000.0
+	started=travel_done
 	_roles.clear()
 	var old_by_home: Dictionary = {}
 	for resident: Dictionary in residents: old_by_home[resident.home_id] = resident
@@ -720,8 +842,8 @@ func _sync_people() -> void:
 			stops.assign(_network.prepared_home_stops[home]);stop_hits+=1
 		elif connected_houses.has(home):
 			stop_misses+=1
-			_append_reachable(stops, home, shops, serial, previous_stops)
-			_append_reachable(stops, home, venues, serial, previous_stops)
+			_network.append_reachable_stop(stops, home, shops, serial, previous_stops)
+			_network.append_reachable_stop(stops, home, venues, serial, previous_stops)
 		stops_pair_routes_ms+=float(Time.get_ticks_usec()-stage_started)/1000.0
 		if resident.is_empty():
 			var traveling := stops.size() >= 2
@@ -731,11 +853,11 @@ func _sync_people() -> void:
 			var route: Array[Vector3] = []
 			if traveling:
 				node.position = positions[connected_houses[home]] + Vector3(0,0.10,0)
-				route = _route(connected_houses[home],connected_houses[destination])
+				route = _network.route_from_door(connected_houses[home], destination)
 			resident = {"node":node,"home_id":home,"destination_id":destination,"stops":stops,"stop":1 if traveling else 0,"index":0,"route":route,"wait":serial*2.4 if traveling else 0.0,"phase":serial*1.7,"paused":not traveling,"dwell_id":"","service_pending":""}
 			# A new home has a real neighbor even before shops or roads exist.
 			# Services start journeys; they do not create or erase inhabitants.
-			if not traveling: _pause_at_home(resident,true)
+			if not traveling: _pause_at_home(resident,state.houses[state._house_index(home)],prepared_doors.get(home))
 		else:
 			old_by_home.erase(home)
 			var node: Node3D = resident.node
@@ -766,6 +888,7 @@ func _sync_people() -> void:
 	_citizen_schedule.reset(residents)
 	var residents_ms := float(Time.get_ticks_usec()-started)/1000.0
 	budget_commit_stats = {"travel_sync_ms":travel_sync_ms,"travel_sites":travel.sites.size(),"residents_ms":residents_ms,
+		"tram_sync_ms":tram_sync_ms,"travel_sensor_sync_ms":travel_sync_ms-tram_sync_ms,
 		"roles_scan_ms":roles_scan_ms,"stops_pair_routes_ms":stops_pair_routes_ms,"prepared_stop_hits":stop_hits,"prepared_stop_misses":stop_misses,"node_height_ms":node_height_ms,"prepared_height_hits":height_hits,"prepared_height_misses":height_misses,"resume_ms":resume_ms,
 		"residents_other_ms":residents_ms-roles_scan_ms-stops_pair_routes_ms-node_height_ms-resume_ms}
 	started = Time.get_ticks_usec()
@@ -786,8 +909,15 @@ func _sync_people() -> void:
 	started = Time.get_ticks_usec()
 	workshop.sync()
 	budget_commit_stats.workshop_ms = (Time.get_ticks_usec()-started)/1000.0
+	started = Time.get_ticks_usec()
+	if prepared_civic is Dictionary and last_revision==state.revision:
+		preload("res://scripts/world/city_creation_civic_supply.gd").publish(self,prepared_civic)
+		budget_commit_stats.civic_adopt_ms=(Time.get_ticks_usec()-started)/1000.
 	site_wishes.poll()
+	budget_commit_stats.site_wishes_ms = (Time.get_ticks_usec()-started)/1000.0
+	started = Time.get_ticks_usec()
 	_capture_published_surface()
+	budget_commit_stats.capture_surface_ms = (Time.get_ticks_usec()-started)/1000.0
 
 func _refresh_quality(first:int=0,count:int=-1) -> Array[Dictionary]:
 	var workplaces := {}
@@ -829,20 +959,7 @@ func cafe_view() -> Dictionary:
 	if state.revision != last_revision and not budget_sync_pending(): _sync()
 	return cafe.view()
 
-func _append_reachable(stops: Array[String], home: String, candidates: Array[String], serial: int, previous_stops: Array = []) -> void:
-	# Deleting another home shifts serial numbers, not an existing household's
-	# legal shopping destination or the remaining time of an actual visit.
-	for candidate: String in previous_stops:
-		if candidates.has(candidate) and not _route(connected_houses[home], connected_houses[candidate]).is_empty():
-			stops.append(candidate)
-			return
-	for offset in range(candidates.size()):
-		var candidate := candidates[(serial + offset) % candidates.size()]
-		if not _route(connected_houses[home], connected_houses[candidate]).is_empty():
-			stops.append(candidate)
-			return
-
-func _pause_at_home(resident: Dictionary, place_at_door: bool=false) -> void:
+func _pause_at_home(resident: Dictionary, house: Dictionary={}, prepared_doors:Variant=null) -> void:
 	flush_citizen(resident)
 	resident.paused = true
 	resident.wait = 0.0
@@ -854,21 +971,19 @@ func _pause_at_home(resident: Dictionary, place_at_door: bool=false) -> void:
 	resident.destination_id = resident.home_id
 	# A missing route pauses the person where the edit stranded them. Only a
 	# newly spawned household is placed at its first door.
-	if not place_at_door: return
-	for house: Dictionary in state.houses:
-		if str(house.id) != str(resident.home_id): continue
-		var doors: Array[Dictionary]=state.house_entrances(str(house.id))
-		if doors.is_empty():
-			# A fully enclosed new home has no exterior spawn point. The person
-			# stays indoors until a real exit and street connection exist.
-			resident.node.position=Vector3(float(house.origin[0]),float(house.get("base_y",0.0))+0.1,float(house.origin[1]))
-			resident.node.visible=false
-			return
-		var entrance := Vector2(float(house.origin[0]),float(house.origin[1])+1.52) if doors.is_empty() else Vector2(doors[0].at)
-		if connected_houses.has(house.id):
-			resident.node.position = positions[connected_houses[house.id]]+Vector3(0,0.10,0)
-		else:
-			resident.node.position = Vector3(entrance.x,state.street_height(entrance)+0.10,entrance.y)
+	if house.is_empty(): return
+	var doors: Array = state.house_entrances(str(house.id)) if prepared_doors==null else prepared_doors
+	if doors.is_empty():
+		# A fully enclosed new home has no exterior spawn point. The person
+		# stays indoors until a real exit and street connection exist.
+		resident.node.position=Vector3(float(house.origin[0]),float(house.get("base_y",0.0))+0.1,float(house.origin[1]))
+		resident.node.visible=false
+		return
+	if connected_houses.has(house.id):
+		resident.node.position = positions[connected_houses[house.id]]+Vector3(0,0.10,0)
+	else:
+		var entrance := Vector2(doors[0].at)
+		resident.node.position = Vector3(entrance.x,state.street_height(entrance)+0.10,entrance.y)
 
 func greet_house(house_id:String)->int:
 	var index:int=state._house_index(house_id)
@@ -893,8 +1008,7 @@ func _resume(resident: Dictionary) -> void:
 	# A resident already dwelling may keep that exact visit only while the
 	# same entrance and use survive. Otherwise the pending event is cancelled.
 	if not str(resident.dwell_id).is_empty():
-		var target: Vector3 = positions[connected_houses[destination]]+Vector3(0,0.10,0)
-		if str(_roles[destination]) == str(resident.service_pending) and resident.node.position.distance_to(target) < 0.15:
+		if str(_roles[destination]) == str(resident.service_pending) and not _network.door_at(destination, resident.node.position).is_empty():
 			resident.paused = false
 			return
 		resident.dwell_id = ""
@@ -944,8 +1058,7 @@ func _arrive(resident: Dictionary) -> void:
 	if not connected_houses.has(reached):
 		_pause_at_home(resident)
 		return
-	var target: Vector3 = positions[connected_houses[reached]]+Vector3(0,0.10,0)
-	if resident.node.position.distance_to(target) > 0.15:
+	if _network.door_at(reached, resident.node.position, resident.has("daily_snapshot")).is_empty():
 		_pause_at_home(resident)
 		return
 	var role := str(_roles[reached])
@@ -975,9 +1088,17 @@ func _depart(resident: Dictionary, reached: String) -> void:
 	if visiting:return
 	var stops: Array[String] = resident.stops
 	var next := (stops.find(reached)+1) % stops.size()
+	if social != null:
+		var pref_venue: String = social.preferred_venue_for(str(resident.home_id), self)
+		if not pref_venue.is_empty() and pref_venue != reached and stops.has(pref_venue):
+			next = stops.find(pref_venue)
 	resident.destination_id = stops[next]
 	resident.stop = next
-	resident.route = _route(connected_houses[reached],connected_houses[stops[next]])
+	var start: String = _network.door_at(reached, resident.node.position)
+	if start.is_empty():
+		resident.route = _route_from_position(resident.node.position, connected_houses.get(stops[next], ""))
+	else:
+		resident.route = _network.route_from_door(start, stops[next])
 	resident.index = 0
 	if resident.route.is_empty(): _pause_at_home(resident)
 
@@ -1187,7 +1308,7 @@ func _resume_concert_participant(resident: Dictionary) -> bool:
 	var venue := str(_concert.get("venue_id", ""))
 	if not state.can_host_concert(venue) or not connected_houses.has(venue) or not connected_houses.has(resident.home_id): return false
 	# A participant's home and the venue must still belong to one network.
-	if _route(str(connected_houses[resident.home_id]), str(connected_houses[venue])).is_empty(): return false
+	if not _network.selected_doors_connected(resident.home_id, venue): return false
 	if conductor_parade.owns(self,resident):return conductor_parade.resume(self,resident)
 	var target: Vector3 = positions[connected_houses[venue]] + Vector3(0,0.10,0)
 	if str(resident.dwell_id) == venue:
@@ -1278,9 +1399,9 @@ func _concert_formation(resident: Dictionary) -> void:
 func _resident_checkpoint(resident: Dictionary) -> Dictionary:
 	var node: Node3D = resident.node
 	var result := {"home_id":str(resident.home_id),"position":[node.position.x,node.position.z],"yaw":node.rotation.y,"destination_id":str(resident.destination_id),"dwell_id":str(resident.dwell_id),"service_pending":str(resident.service_pending),"wait":float(resident.wait),"paused":bool(resident.paused),"phase":float(resident.phase),"stops":resident.stops.duplicate()}
-	preload("res://scripts/world/city_creation_balcony_visits.gd").checkpoint(resident,result)
-	preload("res://scripts/world/city_creation_bench_visits.gd").checkpoint(resident,result)
-	preload("res://scripts/world/city_creation_idle_walk.gd").checkpoint(resident,result)
+	BalconyVisits.checkpoint(resident,result)
+	BenchVisits.checkpoint(resident,result)
+	IdleWalk.checkpoint(resident,result)
 	if resident.has("daily_snapshot"): result.daily_snapshot = resident.daily_snapshot.duplicate(true)
 	if resident.has("cafe_visit"): result.cafe_visit = resident.cafe_visit.duplicate(true)
 	return result
@@ -1386,7 +1507,7 @@ func _restore_paused_home(home: String, saved: Dictionary) -> bool:
 	if str(_roles.get(home, "")) != "residential" or str(saved.get("destination_id", "")) != home or not str(saved.get("dwell_id", "")).is_empty() or not str(saved.get("service_pending", "")).is_empty() or saved.has("daily_snapshot"): return false
 	if connected_houses.has(home) and not EconomyPause.paused(state):
 		for destination: String in _roles:
-			if _roles[destination] in ["bakery", "venue"] and connected_houses.has(destination) and not _route(str(connected_houses[home]), str(connected_houses[destination])).is_empty(): return false
+			if _roles[destination] in ["bakery", "venue"] and _network.selected_doors_connected(home, destination): return false
 	var resident: Dictionary = {}
 	for candidate: Dictionary in residents:
 		if str(candidate.home_id) == home: resident = candidate
@@ -1421,9 +1542,8 @@ func _restore_resident(resident: Dictionary, saved: Dictionary, concert: bool) -
 	var dwell := str(saved.get("dwell_id", ""))
 	var service := str(saved.get("service_pending", ""))
 	if not dwell.is_empty():
-		var target: Vector3 = positions[connected_houses[destination]]+Vector3(0,0.10,0)
 		var tea_wait:bool=not concert and service.is_empty() and str(_roles.get(destination,""))=="bakery" and state.has_cafe_credit(str(resident.home_id)) and state.shares_chord(str(resident.home_id),destination,"pastoral_triad")
-		if dwell != destination or point.distance_to(target) > 0.15: return false
+		if dwell != destination or _network.door_at(destination, point, concert).is_empty(): return false
 		if not tea_wait and service != ("concert" if concert else str(_roles.get(destination, ""))): return false
 		if wait > (1.0 if tea_wait else 0.0 if concert else 5.0 if service == "venue" else 3.0): return false
 	elif not service.is_empty(): return false
@@ -1449,7 +1569,7 @@ func _saved_stops(home: String, data: Variant) -> Array[String]:
 		if not id is String or result.has(id) or not connected_houses.has(id):
 			result.clear()
 			return result
-		if index > 0 and (str(_roles.get(id, "")) not in ["bakery", "venue"] or _route(str(connected_houses[home]), str(connected_houses[id])).is_empty()):
+		if index > 0 and (str(_roles.get(id, "")) not in ["bakery", "venue"] or not _network.selected_doors_connected(home, id)):
 			result.clear()
 			return result
 		result.append(id)
@@ -1510,6 +1630,10 @@ func _adopt_network(network: RefCounted) -> void:
 	_route_cache_entries = network._route_cache_entries
 	state.prepare_regional_echo(network)
 	preload("res://scripts/world/city_creation_spatial_prepared.gd").adopt(state,network)
+	if network.prepared_district_link_sig != null:
+		_district_link_network = network
+		_district_link_signature = network.prepared_district_link_sig
+		_district_link_pairs = network.prepared_district_links
 
 func _route(start: String, finish: String) -> Array[Vector3]:
 	# Test tools may assign graph/positions directly; they are still authoritative.
